@@ -76,3 +76,15 @@ fun BenchAsciiEqualFold(b: ^testing.Bench) {
 		b.Keep(eq)
 	})
 }
+
+@Bench
+fun BenchAppendList4KB(b: ^testing.Bench) {
+	let src = MakePatternBytes(4096)
+	let dst: List[U8] = []
+	b.SetBytes(4096)
+	b.Iter(() => {
+		dst.Clear()
+		AppendList(dst, src)
+		b.Keep(dst.Len())
+	})
+}

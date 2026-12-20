@@ -12,8 +12,8 @@ Pure-Lin (`[pure]`), zero-dependency binary encoding, hexadecimal, byte-slice, a
 - **Hex Encoding & Decoding (RFC 4648)**:
   - `HexEncode`, `HexEncodeUpper`, `HexDecode`, `HexDecodeInto`
 - **Byte Slice & Buffer Utilities**:
-  - `AppendSlice`, `AppendList`, `AppendString`, `CopyInto`
-  - `EqualBytes`, `HasPrefixBytes`, `HasSuffixBytes`, `FindByte`, `FindBytes`, `FindBytesFrom`
+  - `AppendSlice`, `AppendList`, `AppendRange`, `AppendString`, `CopyInto`, `CopyIntoSlice`
+  - `EqualBytes`, `HasPrefixBytes`, `HasSuffixBytes`, `FindByte`, `FindBytes`, `FindBytesFrom`, `FindBytesSlice`
   - `ToStringBytes`, `FromStringBytes`
 - **Zero-Allocation ASCII Folding**:
   - `AsciiLower`, `AsciiUpper`, `AsciiEqualFold`, `AsciiLowerBytes`, `AsciiEqualFoldBytes`
@@ -33,6 +33,11 @@ pub fun Main() {
 	}
 }
 ```
+
+## Performance Notes
+
+- `AppendSlice` / `AppendList` / `AppendRange` / `AppendString` and the fixed-width `AppendU*` helpers currently append one byte at a time (`List.Push`). This is required by the current `std.prelude.List[T]` API, which has no reserve/preallocation or bulk-append method; it is tracked in the workspace `LIN_ISSUES.md` (`ISSUE-019`).
+- Public APIs and byte contents are exact; once std exposes preallocation/bulk copy, these helpers can switch internally without breaking callers.
 
 ## Testing & Benchmarks
 

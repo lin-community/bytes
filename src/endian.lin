@@ -1,4 +1,7 @@
 //! Bounds-checked big-endian and little-endian integer encoding and decoding.
+//!
+//! NOTE(lin): fixed-width `AppendU*` helpers issue 2/4/8 `List.Push` calls because
+//! `std.prelude.List[T]` lacks preallocation/bulk-append (see `LIN_ISSUES.md` ISSUE-019).
 
 const U16_WIDTH: I64 = 2
 const U32_WIDTH: I64 = 4

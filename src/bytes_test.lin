@@ -309,3 +309,42 @@ fun TestAsciiLowerUpperAndEqualFold(t: ^testing.Test) {
 	t.Assert(AsciiEqualFoldBytes(FromStringBytes("Host"), FromStringBytes("hOsT")))
 	t.Assert(!AsciiEqualFoldBytes(FromStringBytes("Host"), FromStringBytes("Post")))
 }
+
+@Test
+fun TestBulkAppendLargeBuffers(t: ^testing.Test) {
+	let sb = StringBuilder.New()
+	var i: I64 = 0
+	for i < 2048 {
+		sb.AppendByte(((i % 26) as I64 + 65) as U8)
+		i += 1
+	}
+	let text = sb.Build()
+	let raw = FromStringBytes(text)
+
+	let dst: List[U8] = [0x7Fu8]
+	AppendString(dst, text)
+	AppendSlice(dst, text.Bytes())
+	AppendList(dst, raw)
+	match AppendRange(dst, raw, 0, 1024) {
+		.Ok(_) => {}
+		.Err(_) => t.Assert(false)
+	}
+	t.Equal(dst.Len(), 1 + 2048 * 3 + 1024)
+	t.Equal(dst[0], 0x7Fu8)
+	t.Equal(dst[1], b'A')
+	t.Equal(dst[1 + 2048], b'A')
+	t.Equal(dst[1 + 2048 * 2], b'A')
+	t.Equal(dst[1 + 2048 * 3], b'A')
+	t.Equal(dst[dst.Len() - 1], raw[1023])
+
+	// CopyInto over a large payload near the tail, and bounds rejection at the end.
+	match CopyInto(dst, dst.Len() - raw.Len(), raw) {
+		.Ok(n) => t.Equal(n, raw.Len())
+		.Err(_) => t.Assert(false)
+	}
+	t.Equal(dst[dst.Len() - 1], raw[raw.Len() - 1])
+	match CopyInto(dst, dst.Len() - raw.Len() + 1, raw) {
+		.Ok(_) => t.Assert(false)
+		.Err(e) => t.Equal(e.kind.ToString(), "out of bounds")
+	}
+}

@@ -1,4 +1,8 @@
 //! Byte-buffer bulk append, bounds-checked copy, comparison, and search utilities.
+//!
+//! NOTE(lin): `std.prelude.List[T]` currently exposes no reserve/preallocation or
+//! bulk-append API (see `LIN_ISSUES.md` ISSUE-019), so the append/copy helpers below
+//! still copy one byte at a time while preserving the public API.
 
 /// Appends all bytes from a read-only `Slice[U8]` to `dst`.
 pub fun AppendSlice(dst: List[U8], src: Slice[U8]) {
