@@ -1,0 +1,232 @@
+//! Byte-buffer bulk append, bounds-checked copy, comparison, and search utilities.
+
+/// Appends all bytes from a read-only `Slice[U8]` to `dst`.
+pub fun AppendSlice(dst: List[U8], src: Slice[U8]) {
+	let n = src.Len()
+	var i: I64 = 0
+	for i < n {
+		dst.Push(src[i])
+		i += 1
+	}
+}
+
+/// Appends all bytes from `src` (`List[U8]`) to `dst`.
+pub fun AppendList(dst: List[U8], src: List[U8]) {
+	let n = src.Len()
+	var i: I64 = 0
+	for i < n {
+		dst.Push(src[i])
+		i += 1
+	}
+}
+
+/// Appends `src[start..endExclusive]` to `dst` with bounds checking.
+pub fun AppendRange(dst: List[U8], src: List[U8], start: I64, endExclusive: I64) -> Unit ! BytesError {
+	if start < 0 || endExclusive < start || endExclusive > src.Len() {
+		return .Err(BytesError.OutOfBounds("bytes: append range out of bounds"))
+	}
+	var i = start
+	for i < endExclusive {
+		dst.Push(src[i])
+		i += 1
+	}
+	.Ok(.())
+}
+
+/// Appends the raw UTF-8 bytes of `s` to `dst`.
+pub fun AppendString(dst: List[U8], s: String) {
+	let n = s.Len()
+	var i: I64 = 0
+	for i < n {
+		dst.Push(s.ByteAt(i))
+		i += 1
+	}
+}
+
+/// Copies `src` into `dst` starting at `dstOffset`, returning `src.Len()`.
+///
+/// Returns `.Err(.OutOfBounds)` if `dstOffset < 0` or `dstOffset + src.Len() > dst.Len()`.
+pub fun CopyInto(dst: List[U8], dstOffset: I64, src: List[U8]) -> I64 ! BytesError {
+	let n = src.Len()
+	if dstOffset < 0 || n > dst.Len() - dstOffset {
+		return .Err(BytesError.OutOfBounds("bytes: copy destination out of bounds"))
+	}
+	var i: I64 = 0
+	for i < n {
+		dst[dstOffset + i] = src[i]
+		i += 1
+	}
+	.Ok(n)
+}
+
+/// Copies a read-only `Slice[U8]` into `dst` starting at `dstOffset`, returning `src.Len()`.
+pub fun CopyIntoSlice(dst: List[U8], dstOffset: I64, src: Slice[U8]) -> I64 ! BytesError {
+	let n = src.Len()
+	if dstOffset < 0 || n > dst.Len() - dstOffset {
+		return .Err(BytesError.OutOfBounds("bytes: copy destination out of bounds"))
+	}
+	var i: I64 = 0
+	for i < n {
+		dst[dstOffset + i] = src[i]
+		i += 1
+	}
+	.Ok(n)
+}
+
+/// Returns `true` if `a` and `b` have the same length and identical byte contents.
+pub fun EqualBytes(a: List[U8], b: List[U8]) -> Bool {
+	let n = a.Len()
+	if n != b.Len() { return false }
+	var i: I64 = 0
+	for i < n {
+		if a[i] != b[i] { return false }
+		i += 1
+	}
+	true
+}
+
+/// Returns `true` if `data` starts with `prefix`.
+pub fun HasPrefixBytes(data: List[U8], prefix: List[U8]) -> Bool {
+	let n = prefix.Len()
+	if n > data.Len() { return false }
+	var i: I64 = 0
+	for i < n {
+		if data[i] != prefix[i] { return false }
+		i += 1
+	}
+	true
+}
+
+/// Returns `true` if `data` ends with `suffix`.
+pub fun HasSuffixBytes(data: List[U8], suffix: List[U8]) -> Bool {
+	let n = suffix.Len()
+	let dLen = data.Len()
+	if n > dLen { return false }
+	let base = dLen - n
+	var i: I64 = 0
+	for i < n {
+		if data[base + i] != suffix[i] { return false }
+		i += 1
+	}
+	true
+}
+
+/// Returns the first index of `target` in `data`, or `-1` if not present.
+pub fun FindByte(data: List[U8], target: U8) -> I64 {
+	let n = data.Len()
+	var i: I64 = 0
+	for i < n {
+		if data[i] == target { return i }
+		i += 1
+	}
+	-1
+}
+
+/// Returns the first index >= `start` where `needle` occurs in `haystack`, or `-1` if not found.
+///
+/// An empty `needle` matches at `max(0, start)` when `start <= haystack.Len()`.
+pub fun FindBytesFrom(haystack: List[U8], needle: List[U8], start: I64) -> I64 {
+	let hLen = haystack.Len()
+	let nLen = needle.Len()
+	let from = if start < 0 { 0 } else { start }
+	if nLen == 0 {
+		if from <= hLen { return from }
+		return -1
+	}
+	if from > hLen - nLen { return -1 }
+
+	let first = needle[0]
+	if nLen == 1 {
+		var i = from
+		for i < hLen {
+			if haystack[i] == first { return i }
+			i += 1
+		}
+		return -1
+	}
+
+	let lastIdx = nLen - 1
+	let last = needle[lastIdx]
+	let limit = hLen - nLen
+	var i = from
+	for i <= limit {
+		if haystack[i] == first && haystack[i + lastIdx] == last {
+			var j: I64 = 1
+			var matched = true
+			for j < lastIdx {
+				if haystack[i + j] != needle[j] {
+					matched = false
+					break
+				}
+				j += 1
+			}
+			if matched { return i }
+		}
+		i += 1
+	}
+	-1
+}
+
+/// Returns the first index of `needle` in `haystack`, or `-1` if not found.
+pub fun FindBytes(haystack: List[U8], needle: List[U8]) -> I64 {
+	FindBytesFrom(haystack, needle, 0)
+}
+
+/// Returns the first index of `needle` in `haystack` for read-only `Slice[U8]` inputs.
+pub fun FindBytesSlice(haystack: Slice[U8], needle: Slice[U8]) -> I64 {
+	let hLen = haystack.Len()
+	let nLen = needle.Len()
+	if nLen == 0 { return 0 }
+	if nLen > hLen { return -1 }
+
+	let first = needle[0]
+	if nLen == 1 {
+		var i: I64 = 0
+		for i < hLen {
+			if haystack[i] == first { return i }
+			i += 1
+		}
+		return -1
+	}
+
+	let lastIdx = nLen - 1
+	let last = needle[lastIdx]
+	let limit = hLen - nLen
+	var i: I64 = 0
+	for i <= limit {
+		if haystack[i] == first && haystack[i + lastIdx] == last {
+			var j: I64 = 1
+			var matched = true
+			for j < lastIdx {
+				if haystack[i + j] != needle[j] {
+					matched = false
+					break
+				}
+				j += 1
+			}
+			if matched { return i }
+		}
+		i += 1
+	}
+	-1
+}
+
+/// Converts a `List[U8]` into a `String` containing the exact raw bytes.
+pub fun ToStringBytes(data: List[U8]) -> String {
+	let n = data.Len()
+	if n == 0 { return "" }
+	let sb = StringBuilder.New()
+	var i: I64 = 0
+	for i < n {
+		sb.AppendByte(data[i])
+		i += 1
+	}
+	sb.Build()
+}
+
+/// Copies the raw bytes of `s` into a new `List[U8]`.
+pub fun FromStringBytes(s: String) -> List[U8] {
+	let out: List[U8] = []
+	AppendString(out, s)
+	out
+}

@@ -1,0 +1,78 @@
+@file:When(BuildTarget.IS_TEST)
+
+import std.testing
+
+fun MakePatternBytes(size: I64) -> List[U8] {
+	let out: List[U8] = []
+	var i: I64 = 0
+	for i < size {
+		out.Push((i * 31 + 17 & 0xFF) as U8)
+		i += 1
+	}
+	out
+}
+
+@Bench
+fun BenchEndianReadWrite1KB(b: ^testing.Bench) {
+	let buf = MakePatternBytes(1024)
+	b.SetBytes(1024)
+	b.Iter(() => {
+		var acc: U64 = 0 as U64
+		var off: I64 = 0
+		for off < 1024 {
+			if let .Ok(v) = ReadU64Be(buf, off) {
+				acc = acc ^ v
+				_ = WriteU64Le(buf, off, v)
+			}
+			off += 8
+		}
+		b.Keep(acc)
+	})
+}
+
+@Bench
+fun BenchHexEncode1KB(b: ^testing.Bench) {
+	let data = MakePatternBytes(1024)
+	b.SetBytes(1024)
+	b.Iter(() => {
+		let encoded = HexEncode(data)
+		b.Keep(encoded.Len())
+	})
+}
+
+@Bench
+fun BenchHexDecode1KB(b: ^testing.Bench) {
+	let data = MakePatternBytes(1024)
+	let encoded = HexEncode(data)
+	let dst: List[U8] = []
+	b.SetBytes(1024)
+	b.Iter(() => {
+		dst.Clear()
+		if let .Ok(n) = HexDecodeInto(encoded, dst) {
+			b.Keep(n)
+		}
+	})
+}
+
+@Bench
+fun BenchFindBytes64KB(b: ^testing.Bench) {
+	let hay = MakePatternBytes(65536)
+	let needle = FromStringBytes("NEEDLE_MARKER!")
+	_ = CopyInto(hay, 65000, needle)
+	b.SetBytes(65536)
+	b.Iter(() => {
+		let pos = FindBytes(hay, needle)
+		b.Keep(pos)
+	})
+}
+
+@Bench
+fun BenchAsciiEqualFold(b: ^testing.Bench) {
+	let a = "X-Forwarded-Proto-Custom-Header-Name-Value"
+	let c = "x-forwarded-proto-custom-header-name-value"
+	b.SetBytes(a.Len())
+	b.Iter(() => {
+		let eq = AsciiEqualFold(a, c)
+		b.Keep(eq)
+	})
+}

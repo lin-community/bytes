@@ -1,0 +1,56 @@
+//! Unified error types for the `bytes` package.
+
+/// Classification of byte-manipulation and decoding failures.
+pub enum BytesErrorKind {
+	/// An offset or length exceeded the valid bounds of a byte slice or buffer.
+	OutOfBounds
+	/// A hex-encoded input contained an invalid (non-hexadecimal) character.
+	InvalidHex
+	/// A hex-encoded input had an invalid (odd) byte length.
+	InvalidLength
+}
+
+def BytesErrorKind: ToString {
+	pub fun ToString(self) -> String {
+		match self {
+			.OutOfBounds => "out of bounds"
+			.InvalidHex => "invalid hex"
+			.InvalidLength => "invalid length"
+		}
+	}
+}
+
+/// Structured error returned by bounds-checked read/write and hex decode helpers.
+pub struct BytesError {
+	pub kind: BytesErrorKind
+	pub message: String
+}
+
+def BytesError {
+	/// Creates a new `BytesError` with the given `kind` and `message`.
+	pub fun New(kind: BytesErrorKind, message: String) -> BytesError {
+		BytesError{ kind: kind; message: message }
+	}
+
+	/// Creates an `.OutOfBounds` error.
+	pub fun OutOfBounds(message: String) -> BytesError {
+		BytesError{ kind: .OutOfBounds; message: message }
+	}
+
+	/// Creates an `.InvalidHex` error.
+	pub fun InvalidHex(message: String) -> BytesError {
+		BytesError{ kind: .InvalidHex; message: message }
+	}
+
+	/// Creates an `.InvalidLength` error.
+	pub fun InvalidLength(message: String) -> BytesError {
+		BytesError{ kind: .InvalidLength; message: message }
+	}
+}
+
+def BytesError: ToString {
+	pub fun ToString(self) -> String {
+		if self.message.Len() == 0 { return self.kind.ToString() }
+		self.message
+	}
+}

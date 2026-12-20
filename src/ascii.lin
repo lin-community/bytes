@@ -1,0 +1,112 @@
+//! Zero-allocation ASCII case folding and conversion utilities.
+
+const ASCII_CASE_DELTA: U8 = 32 as U8
+
+fun FoldLowerByte(b: U8) -> U8 {
+	if b >= b'A' && b <= b'Z' { return b + ASCII_CASE_DELTA }
+	b
+}
+
+fun FoldUpperByte(b: U8) -> U8 {
+	if b >= b'a' && b <= b'z' { return b - ASCII_CASE_DELTA }
+	b
+}
+
+/// Returns a copy of `s` with ASCII uppercase letters (`A`..`Z`) converted to lowercase.
+///
+/// Fast-paths and returns `s` directly without allocation when no ASCII uppercase bytes exist.
+pub fun AsciiLower(s: String) -> String {
+	let n = s.Len()
+	var firstUpper: I64 = -1
+	var i: I64 = 0
+	for i < n {
+		let b = s.ByteAt(i)
+		if b >= b'A' && b <= b'Z' {
+			firstUpper = i
+			break
+		}
+		i += 1
+	}
+	if firstUpper < 0 { return s }
+
+	let sb = StringBuilder.New()
+	if firstUpper > 0 {
+		sb.Append(s.Slice(0, firstUpper))
+	}
+	i = firstUpper
+	for i < n {
+		sb.AppendByte(FoldLowerByte(s.ByteAt(i)))
+		i += 1
+	}
+	sb.Build()
+}
+
+/// Returns a copy of `s` with ASCII lowercase letters (`a`..`z`) converted to uppercase.
+///
+/// Fast-paths and returns `s` directly without allocation when no ASCII lowercase bytes exist.
+pub fun AsciiUpper(s: String) -> String {
+	let n = s.Len()
+	var firstLower: I64 = -1
+	var i: I64 = 0
+	for i < n {
+		let b = s.ByteAt(i)
+		if b >= b'a' && b <= b'z' {
+			firstLower = i
+			break
+		}
+		i += 1
+	}
+	if firstLower < 0 { return s }
+
+	let sb = StringBuilder.New()
+	if firstLower > 0 {
+		sb.Append(s.Slice(0, firstLower))
+	}
+	i = firstLower
+	for i < n {
+		sb.AppendByte(FoldUpperByte(s.ByteAt(i)))
+		i += 1
+	}
+	sb.Build()
+}
+
+/// Reports whether `a` and `b` are equal under ASCII case-folding (`A`..`Z` == `a`..`z`),
+/// performing zero heap allocations.
+pub fun AsciiEqualFold(a: String, b: String) -> Bool {
+	let n = a.Len()
+	if n != b.Len() { return false }
+	var i: I64 = 0
+	for i < n {
+		let ba = a.ByteAt(i)
+		let bb = b.ByteAt(i)
+		if ba != bb && FoldLowerByte(ba) != FoldLowerByte(bb) { return false }
+		i += 1
+	}
+	true
+}
+
+/// Returns a new `List[U8]` containing `data` with ASCII uppercase bytes converted to lowercase.
+pub fun AsciiLowerBytes(data: List[U8]) -> List[U8] {
+	let n = data.Len()
+	let out: List[U8] = []
+	var i: I64 = 0
+	for i < n {
+		out.Push(FoldLowerByte(data[i]))
+		i += 1
+	}
+	out
+}
+
+/// Reports whether byte lists `a` and `b` are equal under ASCII case-folding.
+pub fun AsciiEqualFoldBytes(a: List[U8], b: List[U8]) -> Bool {
+	let n = a.Len()
+	if n != b.Len() { return false }
+	var i: I64 = 0
+	for i < n {
+		let ba = a[i]
+		let bb = b[i]
+		if ba != bb && FoldLowerByte(ba) != FoldLowerByte(bb) { return false }
+		i += 1
+	}
+	true
+}

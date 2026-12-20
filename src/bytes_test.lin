@@ -1,0 +1,311 @@
+@file:When(BuildTarget.IS_TEST)
+
+import std.testing
+
+@Test
+fun TestEndianReadWriteRoundtrip(t: ^testing.Test) {
+	let buf: List[U8] = [0 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8]
+
+	// U16 BE/LE
+	match WriteU16Be(buf, 1, 0xABCD as U16) {
+		.Ok(_) => {}
+		.Err(_) => t.Assert(false)
+	}
+	t.Equal(buf[1], 0xAB as U8)
+	t.Equal(buf[2], 0xCD as U8)
+	match ReadU16Be(buf, 1) {
+		.Ok(v) => t.Equal(v, 0xABCD as U16)
+		.Err(_) => t.Assert(false)
+	}
+	match ReadU16Le(buf, 1) {
+		.Ok(v) => t.Equal(v, 0xCDAB as U16)
+		.Err(_) => t.Assert(false)
+	}
+	match WriteU16Le(buf, 1, 0x1234 as U16) {
+		.Ok(_) => {}
+		.Err(_) => t.Assert(false)
+	}
+	t.Equal(buf[1], 0x34 as U8)
+	t.Equal(buf[2], 0x12 as U8)
+	match ReadU16Le(buf, 1) {
+		.Ok(v) => t.Equal(v, 0x1234 as U16)
+		.Err(_) => t.Assert(false)
+	}
+
+	// U32 BE/LE
+	match WriteU32Be(buf, 2, 0xDEADBEEF as U32) {
+		.Ok(_) => {}
+		.Err(_) => t.Assert(false)
+	}
+	match ReadU32Be(buf, 2) {
+		.Ok(v) => t.Equal(v, 0xDEADBEEF as U32)
+		.Err(_) => t.Assert(false)
+	}
+	match ReadU32Le(buf, 2) {
+		.Ok(v) => t.Equal(v, 0xEFBEADDE as U32)
+		.Err(_) => t.Assert(false)
+	}
+	match WriteU32Le(buf, 2, 0x01020304 as U32) {
+		.Ok(_) => {}
+		.Err(_) => t.Assert(false)
+	}
+	t.Equal(buf[2], 0x04 as U8)
+	t.Equal(buf[5], 0x01 as U8)
+	match ReadU32Le(buf, 2) {
+		.Ok(v) => t.Equal(v, 0x01020304 as U32)
+		.Err(_) => t.Assert(false)
+	}
+
+	// U64 BE/LE including max U64
+	let u64Val: U64 = 0x0123456789ABCDEF as U64
+	match WriteU64Be(buf, 1, u64Val) {
+		.Ok(_) => {}
+		.Err(_) => t.Assert(false)
+	}
+	match ReadU64Be(buf, 1) {
+		.Ok(v) => t.Equal(v, u64Val)
+		.Err(_) => t.Assert(false)
+	}
+	match WriteU64Le(buf, 2, 0xFFFFFFFFFFFFFFFF as U64) {
+		.Ok(_) => {}
+		.Err(_) => t.Assert(false)
+	}
+	match ReadU64Le(buf, 2) {
+		.Ok(v) => t.Equal(v, 0xFFFFFFFFFFFFFFFF as U64)
+		.Err(_) => t.Assert(false)
+	}
+
+	// Slice readers
+	let lit = b"\x01\x02\x03\x04\x05\x06\x07\x08"
+	match ReadU16BeSlice(lit, 0) {
+		.Ok(v) => t.Equal(v, 0x0102 as U16)
+		.Err(_) => t.Assert(false)
+	}
+	match ReadU16LeSlice(lit, 0) {
+		.Ok(v) => t.Equal(v, 0x0201 as U16)
+		.Err(_) => t.Assert(false)
+	}
+	match ReadU32BeSlice(lit, 0) {
+		.Ok(v) => t.Equal(v, 0x01020304 as U32)
+		.Err(_) => t.Assert(false)
+	}
+	match ReadU32LeSlice(lit, 0) {
+		.Ok(v) => t.Equal(v, 0x04030201 as U32)
+		.Err(_) => t.Assert(false)
+	}
+	match ReadU64BeSlice(lit, 0) {
+		.Ok(v) => t.Equal(v, 0x0102030405060708 as U64)
+		.Err(_) => t.Assert(false)
+	}
+	match ReadU64LeSlice(lit, 0) {
+		.Ok(v) => t.Equal(v, 0x0807060504030201 as U64)
+		.Err(_) => t.Assert(false)
+	}
+
+	// Append helpers
+	let wire: List[U8] = []
+	AppendU16Be(wire, 0x0102 as U16)
+	AppendU16Le(wire, 0x0304 as U16)
+	AppendU32Be(wire, 0x05060708 as U32)
+	AppendU32Le(wire, 0x090A0B0C as U32)
+	AppendU64Be(wire, 0x1122334455667788 as U64)
+	AppendU64Le(wire, 0x99AABBCCDDEEFF00 as U64)
+	t.Equal(wire.Len(), 28)
+	match ReadU16Be(wire, 0) {
+		.Ok(v) => t.Equal(v, 0x0102 as U16)
+		.Err(_) => t.Assert(false)
+	}
+	match ReadU16Le(wire, 2) {
+		.Ok(v) => t.Equal(v, 0x0304 as U16)
+		.Err(_) => t.Assert(false)
+	}
+	match ReadU32Be(wire, 4) {
+		.Ok(v) => t.Equal(v, 0x05060708 as U32)
+		.Err(_) => t.Assert(false)
+	}
+	match ReadU32Le(wire, 8) {
+		.Ok(v) => t.Equal(v, 0x090A0B0C as U32)
+		.Err(_) => t.Assert(false)
+	}
+	match ReadU64Be(wire, 12) {
+		.Ok(v) => t.Equal(v, 0x1122334455667788 as U64)
+		.Err(_) => t.Assert(false)
+	}
+	match ReadU64Le(wire, 20) {
+		.Ok(v) => t.Equal(v, 0x99AABBCCDDEEFF00 as U64)
+		.Err(_) => t.Assert(false)
+	}
+}
+
+@Test
+fun TestEndianOutOfBounds(t: ^testing.Test) {
+	let short: List[U8] = [1 as U8, 2 as U8, 3 as U8]
+
+	match ReadU16Be(short, -1) {
+		.Ok(_) => t.Assert(false)
+		.Err(e) => t.Equal(e.kind.ToString(), "out of bounds")
+	}
+	match ReadU16Le(short, 2) {
+		.Ok(_) => t.Assert(false)
+		.Err(e) => t.Equal(e.kind.ToString(), "out of bounds")
+	}
+	match ReadU32Be(short, 0) {
+		.Ok(_) => t.Assert(false)
+		.Err(e) => t.Equal(e.kind.ToString(), "out of bounds")
+	}
+	match ReadU64Le(short, 0) {
+		.Ok(_) => t.Assert(false)
+		.Err(e) => t.Equal(e.kind.ToString(), "out of bounds")
+	}
+	match ReadU64Be(short, 9223372036854775800) {
+		.Ok(_) => t.Assert(false)
+		.Err(e) => t.Equal(e.kind.ToString(), "out of bounds")
+	}
+	match WriteU32Be(short, 0, 1 as U32) {
+		.Ok(_) => t.Assert(false)
+		.Err(e) => t.Equal(e.kind.ToString(), "out of bounds")
+	}
+	match WriteU16Be(short, -1, 1 as U16) {
+		.Ok(_) => t.Assert(false)
+		.Err(e) => t.Equal(e.kind.ToString(), "out of bounds")
+	}
+	match WriteU64Be(short, 0, 1 as U64) {
+		.Ok(_) => t.Assert(false)
+		.Err(e) => t.Equal(e.kind.ToString(), "out of bounds")
+	}
+}
+
+@Test
+fun TestHexEncodeDecodeAndErrors(t: ^testing.Test) {
+	let empty: List[U8] = []
+	t.Equal(HexEncode(empty), "")
+	t.Equal(HexEncodeUpper(empty), "")
+	t.Equal(HexEncodeSlice(b""), "")
+
+	let raw: List[U8] = [0x00 as U8, 0x0F as U8, 0x10 as U8, 0xAB as U8, 0xCD as U8, 0xEF as U8, 0xFF as U8]
+	t.Equal(HexEncode(raw), "000f10abcdefff")
+	t.Equal(HexEncodeUpper(raw), "000F10ABCDEFFF")
+	t.Equal(HexEncodeSlice(b"\xDE\xAD\xBE\xEF"), "deadbeef")
+	t.Equal(HexEncodeUpperSlice(b"\xDE\xAD\xBE\xEF"), "DEADBEEF")
+
+	match HexDecode("000f10AbCdEfFF") {
+		.Ok(dec) => t.Assert(EqualBytes(dec, raw))
+		.Err(_) => t.Assert(false)
+	}
+
+	// HexDecodeInto preserves prior bytes and rolls back on error
+	let dst: List[U8] = [0x42 as U8]
+	match HexDecodeInto("deadbeef", dst) {
+		.Ok(n) => {
+			t.Equal(n, 4)
+			t.Equal(dst.Len(), 5)
+			t.Equal(dst[0], 0x42 as U8)
+			t.Equal(dst[1], 0xDE as U8)
+			t.Equal(dst[4], 0xEF as U8)
+		}
+		.Err(_) => t.Assert(false)
+	}
+	match HexDecodeInto("01zz", dst) {
+		.Ok(_) => t.Assert(false)
+		.Err(e) => {
+			t.Equal(e.kind.ToString(), "invalid hex")
+			t.Equal(dst.Len(), 5)
+		}
+	}
+
+	// Odd length error
+	match HexDecode("abc") {
+		.Ok(_) => t.Assert(false)
+		.Err(e) => t.Equal(e.kind.ToString(), "invalid length")
+	}
+}
+
+@Test
+fun TestSliceAppendCopyAndSearch(t: ^testing.Test) {
+	let dst: List[U8] = []
+	AppendSlice(dst, "hello".Bytes())
+	AppendString(dst, " ")
+	let world = FromStringBytes("world")
+	AppendList(dst, world)
+	t.Equal(ToStringBytes(dst), "hello world")
+
+	// AppendRange
+	match AppendRange(dst, world, 1, 4) {
+		.Ok(_) => t.Equal(ToStringBytes(dst), "hello worldorl")
+		.Err(_) => t.Assert(false)
+	}
+	match AppendRange(dst, world, 3, 2) {
+		.Ok(_) => t.Assert(false)
+		.Err(e) => t.Equal(e.kind.ToString(), "out of bounds")
+	}
+
+	// CopyInto (List and Slice)
+	let buf = FromStringBytes("hello world")
+	match CopyInto(buf, 6, FromStringBytes("LIN!!")) {
+		.Ok(n) => t.Equal(n, 5)
+		.Err(_) => t.Assert(false)
+	}
+	t.Equal(ToStringBytes(buf), "hello LIN!!")
+
+	match CopyIntoSlice(buf, 0, b"HELLO") {
+		.Ok(n) => t.Equal(n, 5)
+		.Err(_) => t.Assert(false)
+	}
+	t.Equal(ToStringBytes(buf), "HELLO LIN!!")
+
+	// CopyInto bounds errors
+	match CopyInto(buf, -1, FromStringBytes("a")) {
+		.Ok(_) => t.Assert(false)
+		.Err(e) => t.Equal(e.kind.ToString(), "out of bounds")
+	}
+	match CopyIntoSlice(buf, 10, b"ab") {
+		.Ok(_) => t.Assert(false)
+		.Err(e) => t.Equal(e.kind.ToString(), "out of bounds")
+	}
+
+	// Prefix / Suffix / Equal
+	let hay = FromStringBytes("abracadabra")
+	t.Assert(HasPrefixBytes(hay, FromStringBytes("abra")))
+	t.Assert(!HasPrefixBytes(hay, FromStringBytes("cad")))
+	t.Assert(HasSuffixBytes(hay, FromStringBytes("abra")))
+	t.Assert(!HasSuffixBytes(hay, FromStringBytes("brac")))
+	t.Assert(EqualBytes(FromStringBytes("xyz"), FromStringBytes("xyz")))
+	t.Assert(!EqualBytes(FromStringBytes("xyz"), FromStringBytes("xy")))
+
+	// FindByte / FindBytes / FindBytesFrom / FindBytesSlice
+	t.Equal(FindByte(hay, b'c'), 4)
+	t.Equal(FindByte(hay, b'z'), -1)
+	t.Equal(FindBytes(hay, FromStringBytes("")), 0)
+	t.Equal(FindBytes(hay, FromStringBytes("a")), 0)
+	t.Equal(FindBytes(hay, FromStringBytes("cad")), 4)
+	t.Equal(FindBytes(hay, FromStringBytes("abra")), 0)
+	t.Equal(FindBytesFrom(hay, FromStringBytes("abra"), 1), 7)
+	t.Equal(FindBytesFrom(hay, FromStringBytes("abra"), 8), -1)
+	t.Equal(FindBytes(hay, FromStringBytes("abracadabrax")), -1)
+	t.Equal(FindBytes(FromStringBytes("aaaaab"), FromStringBytes("aaab")), 2)
+	t.Equal(FindBytesSlice(b"aaaaab", b"aaab"), 2)
+	t.Equal(FindBytesSlice(b"hello", b"z"), -1)
+}
+
+@Test
+fun TestAsciiLowerUpperAndEqualFold(t: ^testing.Test) {
+	// Fast path unchanged
+	t.Equal(AsciiLower("already-lower_123!"), "already-lower_123!")
+	t.Equal(AsciiLower("Content-Type: Application/JSON"), "content-type: application/json")
+	t.Equal(AsciiLower("中文ABCdef"), "中文abcdef")
+
+	t.Equal(AsciiUpper("ALREADY_UPPER"), "ALREADY_UPPER")
+	t.Equal(AsciiUpper("x-Request-Id"), "X-REQUEST-ID")
+
+	t.Assert(AsciiEqualFold("Content-Type", "content-type"))
+	t.Assert(AsciiEqualFold("Authorization", "AUTHORIZATION"))
+	t.Assert(AsciiEqualFold("", ""))
+	t.Assert(!AsciiEqualFold("abc", "ab"))
+	t.Assert(!AsciiEqualFold("abc", "abd"))
+	t.Assert(AsciiEqualFold("林Lang", "林lang"))
+
+	let lb = AsciiLowerBytes(FromStringBytes("HTTP/1.1"))
+	t.Equal(ToStringBytes(lb), "http/1.1")
+	t.Assert(AsciiEqualFoldBytes(FromStringBytes("Host"), FromStringBytes("hOsT")))
+	t.Assert(!AsciiEqualFoldBytes(FromStringBytes("Host"), FromStringBytes("Post")))
+}

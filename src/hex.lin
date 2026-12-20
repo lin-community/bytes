@@ -1,0 +1,92 @@
+//! Hexadecimal encoding and decoding (RFC 4648 Section 8).
+
+const HEX_LOWER_ALPHABET: String = "0123456789abcdef"
+const HEX_UPPER_ALPHABET: String = "0123456789ABCDEF"
+
+fun DecodeHexNibble(b: U8) -> I64 {
+	if b >= b'0' && b <= b'9' { return (b - b'0') as I64 }
+	if b >= b'a' && b <= b'f' { return (b - b'a') as I64 + 10 }
+	if b >= b'A' && b <= b'F' { return (b - b'A') as I64 + 10 }
+	-1
+}
+
+fun HexEncodeListWithAlphabet(data: List[U8], alphabet: String) -> String {
+	let n = data.Len()
+	if n == 0 { return "" }
+	let sb = StringBuilder.New()
+	var i: I64 = 0
+	for i < n {
+		let b = data[i] as I64
+		sb.AppendByte(alphabet.ByteAt(b >> 4 & 0x0F))
+		sb.AppendByte(alphabet.ByteAt(b & 0x0F))
+		i += 1
+	}
+	sb.Build()
+}
+
+fun HexEncodeSliceWithAlphabet(data: Slice[U8], alphabet: String) -> String {
+	let n = data.Len()
+	if n == 0 { return "" }
+	let sb = StringBuilder.New()
+	var i: I64 = 0
+	for i < n {
+		let b = data[i] as I64
+		sb.AppendByte(alphabet.ByteAt(b >> 4 & 0x0F))
+		sb.AppendByte(alphabet.ByteAt(b & 0x0F))
+		i += 1
+	}
+	sb.Build()
+}
+
+/// Encodes `data` into a lowercase hexadecimal string.
+pub fun HexEncode(data: List[U8]) -> String {
+	HexEncodeListWithAlphabet(data, HEX_LOWER_ALPHABET)
+}
+
+/// Encodes `data` into an uppercase hexadecimal string.
+pub fun HexEncodeUpper(data: List[U8]) -> String {
+	HexEncodeListWithAlphabet(data, HEX_UPPER_ALPHABET)
+}
+
+/// Encodes a read-only `Slice[U8]` into a lowercase hexadecimal string.
+pub fun HexEncodeSlice(data: Slice[U8]) -> String {
+	HexEncodeSliceWithAlphabet(data, HEX_LOWER_ALPHABET)
+}
+
+/// Encodes a read-only `Slice[U8]` into an uppercase hexadecimal string.
+pub fun HexEncodeUpperSlice(data: Slice[U8]) -> String {
+	HexEncodeSliceWithAlphabet(data, HEX_UPPER_ALPHABET)
+}
+
+/// Decodes a hexadecimal string `s` (lowercase or uppercase) and appends bytes to `dst`.
+///
+/// Returns the number of decoded bytes appended, or `.Err(BytesError)` on odd length
+/// or non-hexadecimal characters without leaving partial decoded bytes in `dst`.
+pub fun HexDecodeInto(s: String, dst: List[U8]) -> I64 ! BytesError {
+	let n = s.Len()
+	if n & 1 != 0 {
+		return .Err(BytesError.InvalidLength("bytes: hex string must have even length"))
+	}
+	let startLen = dst.Len()
+	var i: I64 = 0
+	for i < n {
+		let hi = DecodeHexNibble(s.ByteAt(i))
+		let lo = DecodeHexNibble(s.ByteAt(i + 1))
+		if hi < 0 || lo < 0 {
+			for dst.Len() > startLen {
+				_ = dst.Pop()
+			}
+			return .Err(BytesError.InvalidHex("bytes: invalid hexadecimal character at index " + I64ToString(if hi < 0 { i } else { i + 1 })))
+		}
+		dst.Push((hi << 4 | lo) as U8)
+		i += 2
+	}
+	.Ok(n / 2)
+}
+
+/// Decodes a hexadecimal string `s` (lowercase or uppercase) into a new `List[U8]`.
+pub fun HexDecode(s: String) -> List[U8] ! BytesError {
+	let out: List[U8] = []
+	_ = try HexDecodeInto(s, out)
+	.Ok(out)
+}
