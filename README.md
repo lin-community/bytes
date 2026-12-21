@@ -23,6 +23,7 @@ Pure-Lin (`[pure]`), zero-dependency binary encoding, hexadecimal, byte-slice, a
   - `UTF8_BOM_LEN`, `HasUtf8Bom(s)`, `TrimUtf8BomPrefix(s)`
 - **ZigZag Signed/Unsigned Mapping (32/64-bit)**:
   - `ZigZagEncode32` / `ZigZagDecode32`, `ZigZagEncode64` / `ZigZagDecode64` (overflow-safe at `I32.MIN` / `I64.MIN`)
+- **LEB128 / ZigZag / SLEB128 Varints**: ULEB128 32/64, protobuf-compatible ZigZag varints 32/64, and signed LEB128 (`I64`) with `List[U8]` and `Slice[U8]` decoders.
 - **Zero-Allocation ASCII Folding**:
   - `AsciiLower`, `AsciiUpper`, `AsciiEqualFold`, `AsciiLowerBytes`, `AsciiEqualFoldBytes`
 
@@ -31,6 +32,36 @@ Pure-Lin (`[pure]`), zero-dependency binary encoding, hexadecimal, byte-slice, a
 - `SliceBytes(data, start, endExclusive)` and `ToStringBytesRange(data, start, endExclusive)` use **clamped** bounds (`start` clamped to `0..=len`, `endExclusive` clamped to `start..=len`) and never trap; use `AppendRange` when strict bounds errors are required.
 - `IsValidUtf8Range` uses **checked** bounds: `start < 0`, `endExclusive < start`, or `endExclusive > data.Len()` returns `false`.
 - `EqualBytes` is **not** constant-time; do not use it for MAC/tag verification.
+
+## Varint
+
+| API | Description |
+| :--- | :--- |
+| `MAX_VARINT_LEN32`, `MAX_VARINT_LEN64` | Maximum encoded lengths (5 / 10 bytes) |
+| `UvarintLen64(v)`, `UvarintLen32(v)` | Byte length of the shortest ULEB128 encoding |
+| `AppendUvarint64(dst, v)`, `AppendUvarint32(dst, v)` | Append shortest-form ULEB128 encoding |
+| `AppendVarint64(dst, v)`, `AppendVarint32(dst, v)` | Append ZigZag + ULEB128 (protobuf `sint64`/`sint32` compatible) |
+| `AppendSleb128(dst, v)` | Append signed LEB128 `I64` (DWARF/wasm compatible) |
+| `ReadUvarint64(buf, offset)`, `ReadUvarint32(...)` | Decode from `List[U8]` into `DecodedU64` / `DecodedU32` (`value`, `next`) |
+| `ReadVarint64`, `ReadVarint32` | Decode ZigZag varint into `DecodedI64` / `DecodedI32` |
+| `ReadSleb128` | Decode SLEB128 into `DecodedI64` |
+| `ReadUvarint64Slice`, `ReadUvarint32Slice`, `ReadVarint64Slice`, `ReadVarint32Slice`, `ReadSleb128Slice` | Same decoders over a read-only `Slice[U8]` |
+
+Encoders always emit the shortest form. Decoders accept **non-minimal** encodings (e.g. `80 00` decodes to `0` with `next = offset + 2`), matching Protocol Buffers and the DWARF/wasm LEB128 decoders. Errors reuse `BytesError`: `OutOfBounds` for an invalid offset or truncated input, and `InvalidLength` for overflow or an invalid 10th SLEB128 byte.
+
+```lin
+import bytes
+
+pub fun Main() {
+	let buf: List[U8] = []
+	bytes.AppendUvarint64(buf, 300 as U64)
+	bytes.AppendVarint64(buf, -2 as I64)
+	Println(bytes.HexEncode(buf)) // ac0203
+	if let .Ok(v) = bytes.ReadUvarint64(buf, 0) {
+		Println(I64ToString(v.next)) // 2
+	}
+}
+```
 
 ## Installation
 
