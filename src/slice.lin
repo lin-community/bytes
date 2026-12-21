@@ -1,27 +1,18 @@
 //! Byte-buffer bulk append, bounds-checked copy, comparison, and search utilities.
 //!
-//! NOTE(lin): `std.prelude.List[T]` currently exposes no reserve/preallocation or
-//! bulk-append API (see `LIN_ISSUES.md` ISSUE-019), so the append/copy helpers below
-//! still copy one byte at a time while preserving the public API.
+//! Append helpers use `List[T].Reserve` / `AppendSlice` / `AppendAll` so bulk writes
+//! copy through a single runtime call instead of per-byte `Push` loops.
 
 /// Appends all bytes from a read-only `Slice[U8]` to `dst`.
 pub fun AppendSlice(dst: List[U8], src: Slice[U8]) {
-	let n = src.Len()
-	var i: I64 = 0
-	for i < n {
-		dst.Push(src[i])
-		i += 1
-	}
+	if src.Len() == 0 { return }
+	dst.AppendSlice(src)
 }
 
 /// Appends all bytes from `src` (`List[U8]`) to `dst`.
 pub fun AppendList(dst: List[U8], src: List[U8]) {
-	let n = src.Len()
-	var i: I64 = 0
-	for i < n {
-		dst.Push(src[i])
-		i += 1
-	}
+	if src.Len() == 0 { return }
+	dst.AppendAll(src)
 }
 
 /// Appends `src[start..endExclusive]` to `dst` with bounds checking.
@@ -29,22 +20,19 @@ pub fun AppendRange(dst: List[U8], src: List[U8], start: I64, endExclusive: I64)
 	if start < 0 || endExclusive < start || endExclusive > src.Len() {
 		return .Err(BytesError.OutOfBounds("bytes: append range out of bounds"))
 	}
-	var i = start
-	for i < endExclusive {
-		dst.Push(src[i])
-		i += 1
-	}
+	let n = endExclusive - start
+	if n == 0 { return .Ok(.()) }
+	// Reserve before slicing so appending a range of `dst` itself stays safe if the
+	// underlying storage reallocates.
+	dst.Reserve(n)
+	dst.AppendSlice(src[start..endExclusive])
 	.Ok(.())
 }
 
 /// Appends the raw UTF-8 bytes of `s` to `dst`.
 pub fun AppendString(dst: List[U8], s: String) {
-	let n = s.Len()
-	var i: I64 = 0
-	for i < n {
-		dst.Push(s.ByteAt(i))
-		i += 1
-	}
+	if s.Len() == 0 { return }
+	dst.AppendSlice(s.Bytes())
 }
 
 /// Copies `src` into `dst` starting at `dstOffset`, returning `src.Len()`.
@@ -217,33 +205,25 @@ pub fun FindBytesSlice(haystack: Slice[U8], needle: Slice[U8]) -> I64 {
 
 /// Converts a `List[U8]` into a `String` containing the exact raw bytes.
 pub fun ToStringBytes(data: List[U8]) -> String {
-	let n = data.Len()
-	if n == 0 { return "" }
-	let sb = StringBuilder.New()
-	var i: I64 = 0
-	for i < n {
-		sb.AppendByte(data[i])
-		i += 1
-	}
-	sb.Build()
+	if data.Len() == 0 { return "" }
+	String.FromBytes(data)
 }
 
 /// Copies the raw bytes of `s` into a new `List[U8]`.
 pub fun FromStringBytes(s: String) -> List[U8] {
-	let out: List[U8] = []
-	AppendString(out, s)
+	let n = s.Len()
+	if n == 0 { return [] }
+	let out: List[U8] = List[U8].WithCapacity(n)
+	out.AppendSlice(s.Bytes())
 	out
 }
 
 /// Returns a fresh `List[U8]` copy of `src`.
 pub fun CloneBytes(src: List[U8]) -> List[U8] {
 	let n = src.Len()
-	let out: List[U8] = []
-	var i: I64 = 0
-	for i < n {
-		out.Push(src[i])
-		i += 1
-	}
+	if n == 0 { return [] }
+	let out: List[U8] = List[U8].WithCapacity(n)
+	out.AppendAll(src)
 	out
 }
 
@@ -269,12 +249,10 @@ pub fun SliceBytes(data: List[U8], start: I64, endExclusive: I64) -> List[U8] {
 	} else {
 		endExclusive
 	}
-	let out: List[U8] = []
-	var i = s
-	for i < e {
-		out.Push(data[i])
-		i += 1
-	}
+	let count = e - s
+	if count <= 0 { return [] }
+	let out: List[U8] = List[U8].WithCapacity(count)
+	out.AppendSlice(data[s..e])
 	out
 }
 
@@ -297,11 +275,5 @@ pub fun ToStringBytesRange(data: List[U8], start: I64, endExclusive: I64) -> Str
 		endExclusive
 	}
 	if s >= e { return "" }
-	let sb = StringBuilder.New()
-	var i = s
-	for i < e {
-		sb.AppendByte(data[i])
-		i += 1
-	}
-	sb.Build()
+	String.FromBytes(data[s..e])
 }

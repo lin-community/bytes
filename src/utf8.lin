@@ -1,7 +1,7 @@
 //! Strict RFC 3629 UTF-8 validation and UTF-8 BOM helpers.
 //!
 //! These helpers are implemented in pure Lin (no `std.strings` import, which
-//! transitively imports `std.ffi`) so `bytes` stays strictly FFI-free.
+//! transitively pulls in FFI bindings) so `bytes` stays strictly FFI-free.
 //!
 //! Validation rules (RFC 3629 Section 3/4):
 //! - ASCII `0x00..0x7F` is valid (including NUL `0x00`).

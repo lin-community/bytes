@@ -29,16 +29,17 @@ pub fun AsciiLower(s: String) -> String {
 	}
 	if firstUpper < 0 { return s }
 
-	let sb = StringBuilder.New()
+	let out: List[U8] = List[U8].WithCapacity(n)
 	if firstUpper > 0 {
-		sb.Append(s.Slice(0, firstUpper))
+		let srcBytes = s.Bytes()
+		out.AppendSlice(srcBytes[0..firstUpper])
 	}
 	i = firstUpper
 	for i < n {
-		sb.AppendByte(FoldLowerByte(s.ByteAt(i)))
+		out.Push(FoldLowerByte(s.ByteAt(i)))
 		i += 1
 	}
-	sb.Build()
+	String.FromBytes(out)
 }
 
 /// Returns a copy of `s` with ASCII lowercase letters (`a`..`z`) converted to uppercase.
@@ -58,16 +59,17 @@ pub fun AsciiUpper(s: String) -> String {
 	}
 	if firstLower < 0 { return s }
 
-	let sb = StringBuilder.New()
+	let out: List[U8] = List[U8].WithCapacity(n)
 	if firstLower > 0 {
-		sb.Append(s.Slice(0, firstLower))
+		let srcBytes = s.Bytes()
+		out.AppendSlice(srcBytes[0..firstLower])
 	}
 	i = firstLower
 	for i < n {
-		sb.AppendByte(FoldUpperByte(s.ByteAt(i)))
+		out.Push(FoldUpperByte(s.ByteAt(i)))
 		i += 1
 	}
-	sb.Build()
+	String.FromBytes(out)
 }
 
 /// Reports whether `a` and `b` are equal under ASCII case-folding (`A`..`Z` == `a`..`z`),
@@ -88,7 +90,8 @@ pub fun AsciiEqualFold(a: String, b: String) -> Bool {
 /// Returns a new `List[U8]` containing `data` with ASCII uppercase bytes converted to lowercase.
 pub fun AsciiLowerBytes(data: List[U8]) -> List[U8] {
 	let n = data.Len()
-	let out: List[U8] = []
+	if n == 0 { return [] }
+	let out: List[U8] = List[U8].WithCapacity(n)
 	var i: I64 = 0
 	for i < n {
 		out.Push(FoldLowerByte(data[i]))

@@ -61,22 +61,34 @@ pub fun UvarintLen32(v: U32) -> I64 {
 
 /// Appends the shortest ULEB128 encoding of `v` to `dst`.
 pub fun AppendUvarint64(dst: List[U8], v: U64) {
+	var tmp: Array[U8, 10] = Array.Zero()
 	var x = v
+	var n: I64 = 0
 	for x >= 0x80 as U64 {
-		dst.Push((x & 0x7F as U64) as U8 | 0x80 as U8)
+		tmp[n] = (x & 0x7F as U64) as U8 | 0x80 as U8
 		x = x >> 7u64
+		n += 1
 	}
-	dst.Push(x as U8)
+	tmp[n] = x as U8
+	n += 1
+	let tmpSlice = tmp.AsSlice()
+	dst.AppendSlice(tmpSlice[0..n])
 }
 
 /// Appends the shortest ULEB128 encoding of `v` to `dst`.
 pub fun AppendUvarint32(dst: List[U8], v: U32) {
+	var tmp: Array[U8, 5] = Array.Zero()
 	var x = v
+	var n: I64 = 0
 	for x >= 0x80 as U32 {
-		dst.Push((x & 0x7F as U32) as U8 | 0x80 as U8)
+		tmp[n] = (x & 0x7F as U32) as U8 | 0x80 as U8
 		x = x >> 7u32
+		n += 1
 	}
-	dst.Push(x as U8)
+	tmp[n] = x as U8
+	n += 1
+	let tmpSlice = tmp.AsSlice()
+	dst.AppendSlice(tmpSlice[0..n])
 }
 
 /// Appends the ZigZag-encoded (protobuf `sint64`) varint for `v` to `dst`.
@@ -91,17 +103,23 @@ pub fun AppendVarint32(dst: List[U8], v: I32) {
 
 /// Appends the SLEB128 encoding of `v` to `dst`.
 pub fun AppendSleb128(dst: List[U8], v: I64) {
+	var tmp: Array[U8, 10] = Array.Zero()
 	var x = v
+	var n: I64 = 0
 	for {
 		let b = (x & 0x7F) as U8
 		x = x >> 7
 		let signSet = b & 0x40 as U8 != 0 as U8
 		if x == 0 && !signSet || x == -1 && signSet {
-			dst.Push(b)
-			return
+			tmp[n] = b
+			n += 1
+			break
 		}
-		dst.Push(b | 0x80 as U8)
+		tmp[n] = b | 0x80 as U8
+		n += 1
 	}
+	let tmpSlice = tmp.AsSlice()
+	dst.AppendSlice(tmpSlice[0..n])
 }
 
 fun DecodeUvarint64List(buf: List[U8], offset: I64) -> DecodedU64 ! BytesError {
