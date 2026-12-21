@@ -10,13 +10,40 @@ Pure-Lin (`[pure]`), zero-dependency binary encoding, hexadecimal, byte-slice, a
   - `WriteU16Be` / `WriteU16Le`, `WriteU32Be` / `WriteU32Le`, `WriteU64Be` / `WriteU64Le`
   - `AppendU16Be` / `AppendU16Le`, `AppendU32Be` / `AppendU32Le`, `AppendU64Be` / `AppendU64Le`
 - **Hex Encoding & Decoding (RFC 4648)**:
-  - `HexEncode`, `HexEncodeUpper`, `HexDecode`, `HexDecodeInto`
+  - `HexEncode`, `HexEncodeUpper`, `HexEncodeSlice`, `HexEncodeUpperSlice`, `HexDecode`, `HexDecodeInto`
+  - `BytesToHex` / `HexToBytes` (convenience aliases), `HexNibble(b: U8) -> ?I64`
 - **Byte Slice & Buffer Utilities**:
-  - `AppendSlice`, `AppendList`, `AppendRange`, `AppendString`, `CopyInto`, `CopyIntoSlice`
+  - `AppendSlice`, `AppendList`, `AppendRange` (bounds-checked), `AppendString`, `CopyInto`, `CopyIntoSlice`
+  - `CloneBytes`, `SliceBytes` / `ToStringBytesRange` (clamped ranges, raw-byte preserving)
   - `EqualBytes`, `HasPrefixBytes`, `HasSuffixBytes`, `FindByte`, `FindBytes`, `FindBytesFrom`, `FindBytesSlice`
   - `ToStringBytes`, `FromStringBytes`
+- **Strict RFC 3629 UTF-8 Validation & BOM Helpers**:
+  - `IsValidUtf8(data)`, `IsValidUtf8Range(data, start, endExclusive)` (checked range), `IsValidUtf8String(s)`
+  - Rejects overlongs, UTF-16 surrogates, values above `U+10FFFF`, broken continuations, and truncation; accepts NUL
+  - `UTF8_BOM_LEN`, `HasUtf8Bom(s)`, `TrimUtf8BomPrefix(s)`
+- **ZigZag Signed/Unsigned Mapping (32/64-bit)**:
+  - `ZigZagEncode32` / `ZigZagDecode32`, `ZigZagEncode64` / `ZigZagDecode64` (overflow-safe at `I32.MIN` / `I64.MIN`)
 - **Zero-Allocation ASCII Folding**:
   - `AsciiLower`, `AsciiUpper`, `AsciiEqualFold`, `AsciiLowerBytes`, `AsciiEqualFoldBytes`
+
+## Semantics Notes
+
+- `SliceBytes(data, start, endExclusive)` and `ToStringBytesRange(data, start, endExclusive)` use **clamped** bounds (`start` clamped to `0..=len`, `endExclusive` clamped to `start..=len`) and never trap; use `AppendRange` when strict bounds errors are required.
+- `IsValidUtf8Range` uses **checked** bounds: `start < 0`, `endExclusive < start`, or `endExclusive > data.Len()` returns `false`.
+- `EqualBytes` is **not** constant-time; do not use it for MAC/tag verification.
+
+## Installation
+
+```toml
+[dependencies]
+"lin-community/bytes" = "0.2.0"
+```
+
+```bash
+lin fetch
+```
+
+Requires Lin `>=0.19.2`.
 
 ## Quick Start
 

@@ -234,3 +234,74 @@ pub fun FromStringBytes(s: String) -> List[U8] {
 	AppendString(out, s)
 	out
 }
+
+/// Returns a fresh `List[U8]` copy of `src`.
+pub fun CloneBytes(src: List[U8]) -> List[U8] {
+	let n = src.Len()
+	let out: List[U8] = []
+	var i: I64 = 0
+	for i < n {
+		out.Push(src[i])
+		i += 1
+	}
+	out
+}
+
+/// Copies `data[start..endExclusive]` into a new `List[U8]` using clamped bounds.
+///
+/// `start` is clamped to `0..=data.Len()`; `endExclusive` is clamped to `start..=data.Len()`.
+/// Negative, inverted, or oversized ranges therefore never trap: they yield an empty
+/// range or the clipped in-bounds prefix/suffix. Use `AppendRange` when strict
+/// bounds errors are required.
+pub fun SliceBytes(data: List[U8], start: I64, endExclusive: I64) -> List[U8] {
+	let n = data.Len()
+	let s = if start < 0 {
+		0
+	} else if start > n {
+		n
+	} else {
+		start
+	}
+	let e = if endExclusive < s {
+		s
+	} else if endExclusive > n {
+		n
+	} else {
+		endExclusive
+	}
+	let out: List[U8] = []
+	var i = s
+	for i < e {
+		out.Push(data[i])
+		i += 1
+	}
+	out
+}
+
+/// Converts `data[start..endExclusive]` into a `String` containing the exact raw bytes,
+/// using the same clamped bounds semantics as `SliceBytes`.
+pub fun ToStringBytesRange(data: List[U8], start: I64, endExclusive: I64) -> String {
+	let n = data.Len()
+	let s = if start < 0 {
+		0
+	} else if start > n {
+		n
+	} else {
+		start
+	}
+	let e = if endExclusive < s {
+		s
+	} else if endExclusive > n {
+		n
+	} else {
+		endExclusive
+	}
+	if s >= e { return "" }
+	let sb = StringBuilder.New()
+	var i = s
+	for i < e {
+		sb.AppendByte(data[i])
+		i += 1
+	}
+	sb.Build()
+}

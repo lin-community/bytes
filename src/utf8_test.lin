@@ -1,0 +1,180 @@
+@file:When(BuildTarget.IS_TEST)
+
+import std.testing
+
+fun Utf8TestBytes(src: Slice[U8]) -> List[U8] {
+	let out: List[U8] = []
+	AppendSlice(out, src)
+	out
+}
+
+fun AssertValidUtf8Vector(t: ^testing.Test, raw: Slice[U8]) {
+	let data = Utf8TestBytes(raw)
+	let expected = IsValidUtf8(data)
+	t.Assert(expected, "expected valid UTF-8")
+	t.Assert(IsValidUtf8Range(data, 0, data.Len()), "range should validate full vector")
+	t.Assert(IsValidUtf8String(ToStringBytes(data)), "string validator should agree with byte validator")
+}
+
+fun AssertInvalidUtf8Vector(t: ^testing.Test, raw: Slice[U8]) {
+	let data = Utf8TestBytes(raw)
+	let ok = IsValidUtf8(data)
+	t.Assert(!ok, "expected invalid UTF-8")
+	t.Assert(!IsValidUtf8Range(data, 0, data.Len()), "range should reject full invalid vector")
+	t.Assert(!IsValidUtf8String(ToStringBytes(data)), "string validator should reject invalid vector")
+}
+
+@Test
+fun TestUtf8ValidSequences(t: ^testing.Test) {
+	AssertValidUtf8Vector(t, b"")
+	AssertValidUtf8Vector(t, b"hello")
+	AssertValidUtf8Vector(t, b"\x00")
+	AssertValidUtf8Vector(t, b"\x00\x7F")
+	AssertValidUtf8Vector(t, b"Hello, \xE4\xB8\x96\xE7\x95\x8C!")
+
+	// Two-byte boundaries: U+0080 .. U+07FF
+	AssertValidUtf8Vector(t, b"\xC2\x80")
+	AssertValidUtf8Vector(t, b"\xC2\xBF")
+	AssertValidUtf8Vector(t, b"\xDF\x80")
+	AssertValidUtf8Vector(t, b"\xDF\xBF")
+
+	// Three-byte boundaries: U+0800 .. U+FFFF excluding surrogates
+	AssertValidUtf8Vector(t, b"\xE0\xA0\x80")
+	AssertValidUtf8Vector(t, b"\xE0\xBF\xBF")
+	AssertValidUtf8Vector(t, b"\xE1\x80\x80")
+	AssertValidUtf8Vector(t, b"\xED\x9F\xBF")
+	AssertValidUtf8Vector(t, b"\xEE\x80\x80")
+	AssertValidUtf8Vector(t, b"\xEF\xBF\xBF")
+	AssertValidUtf8Vector(t, b"\xEF\xBB\xBF")
+
+	// Four-byte boundaries: U+10000 .. U+10FFFF
+	AssertValidUtf8Vector(t, b"\xF0\x90\x80\x80")
+	AssertValidUtf8Vector(t, b"\xF0\xBF\xBF\xBF")
+	AssertValidUtf8Vector(t, b"\xF1\x80\x80\x80")
+	AssertValidUtf8Vector(t, b"\xF4\x8F\xBF\xBF")
+
+	// Mixed valid text and BOM-prefixed text
+	AssertValidUtf8Vector(t, b"A\xC2\x80\xE2\x82\xAC\xF0\x9F\x98\x80")
+	AssertValidUtf8Vector(t, b"\xEF\xBB\xBFabc")
+}
+
+@Test
+fun TestUtf8InvalidSequences(t: ^testing.Test) {
+	// Lone continuation bytes / invalid lead bytes
+	AssertInvalidUtf8Vector(t, b"\x80")
+	AssertInvalidUtf8Vector(t, b"\xBF")
+	AssertInvalidUtf8Vector(t, b"\x41\x80")
+	AssertInvalidUtf8Vector(t, b"\xFE")
+	AssertInvalidUtf8Vector(t, b"\xFF")
+	AssertInvalidUtf8Vector(t, b"\xF8\x88\x80\x80\x80")
+
+	// Overlong two-byte encodings (C0/C1)
+	AssertInvalidUtf8Vector(t, b"\xC0\x80")
+	AssertInvalidUtf8Vector(t, b"\xC0\xAF")
+	AssertInvalidUtf8Vector(t, b"\xC1\xBF")
+
+	// Overlong three-byte encodings
+	AssertInvalidUtf8Vector(t, b"\xE0\x80\x80")
+	AssertInvalidUtf8Vector(t, b"\xE0\x9F\xBF")
+
+	// UTF-16 surrogates U+D800..U+DFFF
+	AssertInvalidUtf8Vector(t, b"\xED\xA0\x80")
+	AssertInvalidUtf8Vector(t, b"\xED\xAD\xBF")
+	AssertInvalidUtf8Vector(t, b"\xED\xBF\xBF")
+
+	// Overlong four-byte encodings and values above U+10FFFF
+	AssertInvalidUtf8Vector(t, b"\xF0\x80\x80\x80")
+	AssertInvalidUtf8Vector(t, b"\xF0\x8F\xBF\xBF")
+	AssertInvalidUtf8Vector(t, b"\xF4\x90\x80\x80")
+	AssertInvalidUtf8Vector(t, b"\xF5\x80\x80\x80")
+	AssertInvalidUtf8Vector(t, b"\xF7\xBF\xBF\xBF")
+
+	// Broken continuation bytes
+	AssertInvalidUtf8Vector(t, b"\xC2\x41")
+	AssertInvalidUtf8Vector(t, b"\xC2\xC0")
+	AssertInvalidUtf8Vector(t, b"\xE1\x80\x41")
+	AssertInvalidUtf8Vector(t, b"\xE1\x80\xC0")
+	AssertInvalidUtf8Vector(t, b"\xF1\x80\x80\x41")
+	AssertInvalidUtf8Vector(t, b"\xF1\x80\x80\xC0")
+
+	// Truncated sequences at end of input
+	AssertInvalidUtf8Vector(t, b"\xC2")
+	AssertInvalidUtf8Vector(t, b"\xE0")
+	AssertInvalidUtf8Vector(t, b"\xE0\xA0")
+	AssertInvalidUtf8Vector(t, b"\xE1\x80")
+	AssertInvalidUtf8Vector(t, b"\xF0")
+	AssertInvalidUtf8Vector(t, b"\xF0\x90")
+	AssertInvalidUtf8Vector(t, b"\xF0\x90\x80")
+	AssertInvalidUtf8Vector(t, b"\xF4\x8F\xBF")
+
+	// Valid prefix followed by invalid suffix
+	AssertInvalidUtf8Vector(t, b"ok\xC2")
+	AssertInvalidUtf8Vector(t, b"\xEF\xBB\xBF\xED\xA0\x80")
+}
+
+@Test
+fun TestUtf8RangeBoundsAndSlicing(t: ^testing.Test) {
+	// A = 1 byte, U+0080 = 2 bytes, U+20AC = 3 bytes, U+1F600 = 4 bytes
+	let data = Utf8TestBytes(b"A\xC2\x80\xE2\x82\xAC\xF0\x9F\x98\x80")
+	t.Equal(data.Len(), 10)
+
+	t.Assert(IsValidUtf8Range(data, 0, 10))
+	t.Assert(IsValidUtf8Range(data, 0, 1))
+	t.Assert(IsValidUtf8Range(data, 1, 3))
+	t.Assert(IsValidUtf8Range(data, 3, 6))
+	t.Assert(IsValidUtf8Range(data, 6, 10))
+
+	// Empty in-bounds ranges are valid
+	t.Assert(IsValidUtf8Range(data, 0, 0))
+	t.Assert(IsValidUtf8Range(data, 5, 5))
+	t.Assert(IsValidUtf8Range(data, 10, 10))
+
+	// Splitting a multi-byte sequence is invalid
+	t.Assert(!IsValidUtf8Range(data, 1, 2))
+	t.Assert(!IsValidUtf8Range(data, 2, 3))
+	t.Assert(!IsValidUtf8Range(data, 1, 4))
+	t.Assert(!IsValidUtf8Range(data, 3, 5))
+	t.Assert(!IsValidUtf8Range(data, 3, 7))
+	t.Assert(!IsValidUtf8Range(data, 4, 6))
+	t.Assert(!IsValidUtf8Range(data, 6, 9))
+
+	// Checked range semantics: out-of-bounds / inverted ranges return false
+	t.Assert(!IsValidUtf8Range(data, -1, 1))
+	t.Assert(!IsValidUtf8Range(data, 0, 11))
+	t.Assert(!IsValidUtf8Range(data, 5, 3))
+	t.Assert(!IsValidUtf8Range(data, 11, 11))
+	t.Assert(!IsValidUtf8Range(data, 0, -1))
+
+	// Range validation stops at endExclusive even if trailing bytes are invalid
+	let trailing = Utf8TestBytes(b"\x41\xC2\x80\xFF")
+	t.Assert(IsValidUtf8Range(trailing, 0, 3))
+	t.Assert(!IsValidUtf8Range(trailing, 0, 4))
+	t.Assert(IsValidUtf8(trailing) == false)
+}
+
+@Test
+fun TestUtf8BomHelpers(t: ^testing.Test) {
+	t.Equal(UTF8_BOM_LEN, 3)
+	t.Assert(!HasUtf8Bom(""))
+	t.Assert(!HasUtf8Bom("a"))
+	t.Assert(!HasUtf8Bom("ab"))
+	t.Assert(!HasUtf8Bom(ToStringBytes(Utf8TestBytes(b"\xEF\xBB"))))
+	t.Assert(!HasUtf8Bom(ToStringBytes(Utf8TestBytes(b"\xEF\xBB\xBE"))))
+	t.Assert(!HasUtf8Bom("a" + ToStringBytes(Utf8TestBytes(b"\xEF\xBB\xBF"))))
+
+	let withBom = "﻿abc"
+	let bomOnly = "﻿"
+	t.Assert(HasUtf8Bom(withBom))
+	t.Assert(HasUtf8Bom(bomOnly))
+	t.Equal(TrimUtf8BomPrefix(withBom), "abc")
+	t.Equal(TrimUtf8BomPrefix(bomOnly), "")
+	t.Equal(TrimUtf8BomPrefix("abc"), "abc")
+	t.Equal(TrimUtf8BomPrefix(""), "")
+
+	// Only a single leading BOM prefix is removed
+	let doubleBom = "﻿﻿x"
+	t.Equal(TrimUtf8BomPrefix(doubleBom), "﻿x")
+
+	// BOM bytes are valid UTF-8
+	t.Assert(IsValidUtf8String(withBom))
+}

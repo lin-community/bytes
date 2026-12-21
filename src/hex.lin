@@ -90,3 +90,25 @@ pub fun HexDecode(s: String) -> List[U8] ! BytesError {
 	_ = try HexDecodeInto(s, out)
 	.Ok(out)
 }
+
+/// Returns the numeric value (`0..=15`) of an ASCII hexadecimal digit byte, or `.None`.
+///
+/// Accepts `0-9`, `a-f`, and `A-F`; all other bytes return `.None`.
+pub fun HexNibble(b: U8) -> ?I64 {
+	let v = DecodeHexNibble(b)
+	if v < 0 {
+		.None
+	} else {
+		.Some(v)
+	}
+}
+
+/// Encodes `data` into a lowercase hexadecimal string (alias of `HexEncode`).
+pub fun BytesToHex(data: List[U8]) -> String {
+	HexEncode(data)
+}
+
+/// Decodes a hexadecimal string into a new `List[U8]` (alias of `HexDecode`).
+pub fun HexToBytes(s: String) -> List[U8] ! BytesError {
+	HexDecode(s)
+}

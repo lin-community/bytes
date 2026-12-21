@@ -1,0 +1,82 @@
+@file:When(BuildTarget.IS_TEST)
+
+import std.testing
+
+@Test
+fun TestZigZag32Vectors(t: ^testing.Test) {
+	t.Assert(ZigZagEncode32(0 as I32) == 0u32)
+	t.Assert(ZigZagEncode32(-1 as I32) == 1u32)
+	t.Assert(ZigZagEncode32(1 as I32) == 2u32)
+	t.Assert(ZigZagEncode32(-2 as I32) == 3u32)
+	t.Assert(ZigZagEncode32(2 as I32) == 4u32)
+	t.Assert(ZigZagEncode32(-3 as I32) == 5u32)
+	t.Assert(ZigZagEncode32(2147483647 as I32) == 4294967294u32)
+	t.Assert(ZigZagEncode32((-2147483647 - 1) as I32) == 4294967295u32)
+
+	t.Assert(ZigZagDecode32(0u32) == 0 as I32)
+	t.Assert(ZigZagDecode32(1u32) == -1 as I32)
+	t.Assert(ZigZagDecode32(2u32) == 1 as I32)
+	t.Assert(ZigZagDecode32(3u32) == -2 as I32)
+	t.Assert(ZigZagDecode32(4294967294u32) == 2147483647 as I32)
+	t.Assert(ZigZagDecode32(4294967295u32) == (-2147483647 - 1) as I32)
+
+	let vals: List[I32] = [0 as I32, 1 as I32, -1 as I32, 2 as I32, -2 as I32, 63 as I32, -64 as I32, 64 as I32, -65 as I32, 8191 as I32, -8192 as I32, 1000000 as I32, -1000000 as I32, 2147483647 as I32, (-2147483647 - 1) as I32]
+	var i: I64 = 0
+	for i < vals.Len() {
+		let encoded = ZigZagEncode32(vals[i])
+		t.Equal(ZigZagDecode32(encoded) as I64, vals[i] as I64)
+		i += 1
+	}
+
+	// Sequential small values round-trip and alternate signs in encoding order
+	var v: I64 = -512
+	for v <= 512 {
+		let x = v as I32
+		let e = ZigZagEncode32(x)
+		t.Equal(ZigZagDecode32(e) as I64, v)
+		v += 1
+	}
+}
+
+@Test
+fun TestZigZag64Vectors(t: ^testing.Test) {
+	t.Assert(ZigZagEncode64(0) == 0u64)
+	t.Assert(ZigZagEncode64(-1) == 1u64)
+	t.Assert(ZigZagEncode64(1) == 2u64)
+	t.Assert(ZigZagEncode64(-2) == 3u64)
+	t.Assert(ZigZagEncode64(2) == 4u64)
+	t.Assert(ZigZagEncode64(-3) == 5u64)
+
+	let max64 = 9223372036854775807
+	let min64 = -9223372036854775807 - 1
+	t.Assert(ZigZagEncode64(max64) == 0xFFFFFFFFFFFFFFFEu64)
+	t.Assert(ZigZagEncode64(min64) == 0xFFFFFFFFFFFFFFFFu64)
+	t.Equal(ZigZagDecode64(0u64), 0)
+	t.Equal(ZigZagDecode64(1u64), -1)
+	t.Equal(ZigZagDecode64(2u64), 1)
+	t.Equal(ZigZagDecode64(0xFFFFFFFFFFFFFFFEu64), max64)
+	t.Equal(ZigZagDecode64(0xFFFFFFFFFFFFFFFFu64), min64)
+
+	let vals: List[I64] = [0, 1, -1, 127, -128, 255, -256, 2147483647, -2147483647 - 1, 4294967295, -4294967296, 1700000000000, -1700000000000, max64, min64]
+	var i: I64 = 0
+	for i < vals.Len() {
+		let encoded = ZigZagEncode64(vals[i])
+		t.Equal(ZigZagDecode64(encoded), vals[i])
+		i += 1
+	}
+
+	var v: I64 = -1024
+	for v <= 1024 {
+		let e = ZigZagEncode64(v)
+		t.Equal(ZigZagDecode64(e), v)
+		v += 1
+	}
+
+	// Decoding every low-byte pattern never traps and round-trips through encode
+	var u: U64 = 0u64
+	for u < 300u64 {
+		let s = ZigZagDecode64(u)
+		t.Assert(ZigZagEncode64(s) == u)
+		u += 1u64
+	}
+}
