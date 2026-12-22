@@ -28,21 +28,25 @@ pub struct BytesError {
 
 def BytesError {
 	/// Creates a new `BytesError` with the given `kind` and `message`.
+	@NoGC
 	pub fun New(kind: BytesErrorKind, message: String) -> BytesError {
 		BytesError{ kind: kind; message: message }
 	}
 
 	/// Creates an `.OutOfBounds` error.
+	@NoGC
 	pub fun OutOfBounds(message: String) -> BytesError {
 		BytesError{ kind: .OutOfBounds; message: message }
 	}
 
 	/// Creates an `.InvalidHex` error.
+	@NoGC
 	pub fun InvalidHex(message: String) -> BytesError {
 		BytesError{ kind: .InvalidHex; message: message }
 	}
 
 	/// Creates an `.InvalidLength` error.
+	@NoGC
 	pub fun InvalidLength(message: String) -> BytesError {
 		BytesError{ kind: .InvalidLength; message: message }
 	}

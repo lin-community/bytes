@@ -1,12 +1,16 @@
 //! Zero-allocation ASCII case folding and conversion utilities.
 
+@file:When(BuildTarget.HAS_GC)
+
 const ASCII_CASE_DELTA: U8 = 32 as U8
 
+@NoGC
 fun FoldLowerByte(b: U8) -> U8 {
 	if b >= b'A' && b <= b'Z' { return b + ASCII_CASE_DELTA }
 	b
 }
 
+@NoGC
 fun FoldUpperByte(b: U8) -> U8 {
 	if b >= b'a' && b <= b'z' { return b - ASCII_CASE_DELTA }
 	b
@@ -74,6 +78,7 @@ pub fun AsciiUpper(s: String) -> String {
 
 /// Reports whether `a` and `b` are equal under ASCII case-folding (`A`..`Z` == `a`..`z`),
 /// performing zero heap allocations.
+@NoGC
 pub fun AsciiEqualFold(a: String, b: String) -> Bool {
 	let n = a.Len()
 	if n != b.Len() { return false }
@@ -101,6 +106,7 @@ pub fun AsciiLowerBytes(data: List[U8]) -> List[U8] {
 }
 
 /// Reports whether byte lists `a` and `b` are equal under ASCII case-folding.
+@NoGC
 pub fun AsciiEqualFoldBytes(a: List[U8], b: List[U8]) -> Bool {
 	let n = a.Len()
 	if n != b.Len() { return false }

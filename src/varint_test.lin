@@ -443,7 +443,7 @@ fun RoundTripVarint32(t: ^testing.Test, v: I32) {
 
 @Test
 fun TestVarintRoundTripRandom(t: ^testing.Test) {
-	var rng = rand.Rng.Seed(20261221 as U64)
+	var rng = rand.Rng.FromSeed(20261221 as U64)
 	var i: I64 = 0
 	for i < 10000 {
 		let u64 = rng.NextU64()
@@ -517,4 +517,198 @@ fun TestVarintRoundTripRandom(t: ^testing.Test) {
 	RoundTripVarint32(t, min32)
 	RoundTripVarint32(t, (max32 - 1) as I32)
 	RoundTripVarint32(t, (min32 + 1) as I32)
+}
+
+@Test
+fun TestAdversarialEmptyAndOutOfRangeOffsets(t: ^testing.Test) {
+	let empty: List[U8] = []
+	let one: List[U8] = [0x01 as U8]
+	let offsets: List[I64] = [-1, 0, 1, 2, 9223372036854775807]
+
+	var oi: I64 = 0
+	for oi < offsets.Len() {
+		let off = offsets[oi]
+		match ReadUvarint64(empty, off) {
+			.Ok(_) => t.Fail("empty List ReadUvarint64 must reject")
+			.Err(e) => AssertBytesErr(t, e, BytesErrorKind.OutOfBounds, "bytes: varint offset out of range")
+		}
+		match ReadUvarint32(empty, off) {
+			.Ok(_) => t.Fail("empty List ReadUvarint32 must reject")
+			.Err(e) => AssertBytesErr(t, e, BytesErrorKind.OutOfBounds, "bytes: varint offset out of range")
+		}
+		match ReadVarint64(empty, off) {
+			.Ok(_) => t.Fail("empty List ReadVarint64 must reject")
+			.Err(e) => AssertBytesErr(t, e, BytesErrorKind.OutOfBounds, "bytes: varint offset out of range")
+		}
+		match ReadVarint32(empty, off) {
+			.Ok(_) => t.Fail("empty List ReadVarint32 must reject")
+			.Err(e) => AssertBytesErr(t, e, BytesErrorKind.OutOfBounds, "bytes: varint offset out of range")
+		}
+		match ReadSleb128(empty, off) {
+			.Ok(_) => t.Fail("empty List ReadSleb128 must reject")
+			.Err(e) => AssertBytesErr(t, e, BytesErrorKind.OutOfBounds, "bytes: varint offset out of range")
+		}
+		match ReadUvarint64Slice(b"", off) {
+			.Ok(_) => t.Fail("empty Slice ReadUvarint64 must reject")
+			.Err(e) => AssertBytesErr(t, e, BytesErrorKind.OutOfBounds, "bytes: varint offset out of range")
+		}
+		match ReadSleb128Slice(b"", off) {
+			.Ok(_) => t.Fail("empty Slice ReadSleb128 must reject")
+			.Err(e) => AssertBytesErr(t, e, BytesErrorKind.OutOfBounds, "bytes: varint offset out of range")
+		}
+		oi += 1
+	}
+
+	// Offset == len and offset > len are rejected identically on List and Slice.
+	let endOffsets: List[I64] = [1, 2, 9223372036854775807]
+	var ei: I64 = 0
+	for ei < endOffsets.Len() {
+		let off = endOffsets[ei]
+		match ReadUvarint64(one, off) {
+			.Ok(_) => t.Fail("offset at/past end must reject")
+			.Err(e) => AssertBytesErr(t, e, BytesErrorKind.OutOfBounds, "bytes: varint offset out of range")
+		}
+		match ReadUvarint64Slice(one.AsSlice(), off) {
+			.Ok(_) => t.Fail("slice offset at/past end must reject")
+			.Err(e) => AssertBytesErr(t, e, BytesErrorKind.OutOfBounds, "bytes: varint offset out of range")
+		}
+		match ReadUvarint32(one, off) {
+			.Ok(_) => t.Fail("u32 offset at/past end must reject")
+			.Err(e) => AssertBytesErr(t, e, BytesErrorKind.OutOfBounds, "bytes: varint offset out of range")
+		}
+		match ReadSleb128(one, off) {
+			.Ok(_) => t.Fail("sleb offset at/past end must reject")
+			.Err(e) => AssertBytesErr(t, e, BytesErrorKind.OutOfBounds, "bytes: varint offset out of range")
+		}
+		match ReadSleb128Slice(one.AsSlice(), off) {
+			.Ok(_) => t.Fail("slice sleb offset at/past end must reject")
+			.Err(e) => AssertBytesErr(t, e, BytesErrorKind.OutOfBounds, "bytes: varint offset out of range")
+		}
+		ei += 1
+	}
+}
+
+fun ExpectU64Overflow(t: ^testing.Test, raw: List[U8], msg: String) {
+	match ReadUvarint64(raw, 0) {
+		.Ok(_) => t.Fail("expected u64 invalid: " + msg)
+		.Err(e) => AssertBytesErr(t, e, BytesErrorKind.InvalidLength, msg)
+	}
+	match ReadUvarint64Slice(raw.AsSlice(), 0) {
+		.Ok(_) => t.Fail("expected slice u64 invalid: " + msg)
+		.Err(e) => AssertBytesErr(t, e, BytesErrorKind.InvalidLength, msg)
+	}
+}
+
+fun ExpectU64Truncated(t: ^testing.Test, raw: List[U8]) {
+	match ReadUvarint64(raw, 0) {
+		.Ok(_) => t.Fail("expected u64 truncated")
+		.Err(e) => AssertBytesErr(t, e, BytesErrorKind.OutOfBounds, "bytes: truncated varint")
+	}
+	match ReadUvarint64Slice(raw.AsSlice(), 0) {
+		.Ok(_) => t.Fail("expected slice u64 truncated")
+		.Err(e) => AssertBytesErr(t, e, BytesErrorKind.OutOfBounds, "bytes: truncated varint")
+	}
+}
+
+@Test
+fun TestAdversarialVarintOverflowAndTruncationBoundaries(t: ^testing.Test) {
+	// U32 exact max boundary: 5th byte 0x0F is valid, 0x10/0x80 overflow.
+	let u32Max = RepeatByte(0xFF as U8, 4)
+	u32Max.Push(0x0F as U8)
+	match ReadUvarint32(u32Max, 0) {
+		.Ok(d) => {
+			t.Equal(d.value, 4294967295u32)
+			t.Equal(d.next, 5)
+		}
+		.Err(e) => t.Fail(e.ToString())
+	}
+	match ReadUvarint32Slice(u32Max.AsSlice(), 0) {
+		.Ok(d) => t.Equal(d.value, 4294967295u32)
+		.Err(e) => t.Fail(e.ToString())
+	}
+	let u32OverValue = RepeatByte(0xFF as U8, 4)
+	u32OverValue.Push(0x10 as U8)
+	match ReadUvarint32(u32OverValue, 0) {
+		.Ok(_) => t.Fail("u32 5th byte 0x10 must overflow")
+		.Err(e) => AssertBytesErr(t, e, BytesErrorKind.InvalidLength, "bytes: varint overflows 32 bits")
+	}
+	let u32OverCont = RepeatByte(0xFF as U8, 4)
+	u32OverCont.Push(0x80 as U8)
+	match ReadUvarint32Slice(u32OverCont.AsSlice(), 0) {
+		.Ok(_) => t.Fail("u32 5th byte 0x80 must overflow")
+		.Err(e) => AssertBytesErr(t, e, BytesErrorKind.InvalidLength, "bytes: varint overflows 32 bits")
+	}
+	let u32Trunc = RepeatByte(0xFF as U8, 4)
+	match ReadUvarint32(u32Trunc, 0) {
+		.Ok(_) => t.Fail("u32 truncated at 4 bytes must reject")
+		.Err(e) => AssertBytesErr(t, e, BytesErrorKind.OutOfBounds, "bytes: truncated varint")
+	}
+
+	// U64 exact max boundary: ten bytes with 10th byte 0x01 valid, 0x02/0x80 invalid.
+	let u64Max = RepeatByte(0xFF as U8, 9)
+	u64Max.Push(0x01 as U8)
+	match ReadUvarint64(u64Max, 0) {
+		.Ok(d) => {
+			t.Equal(d.value, 0xFFFFFFFFFFFFFFFFu64)
+			t.Equal(d.next, 10)
+		}
+		.Err(e) => t.Fail(e.ToString())
+	}
+	let u64Over2 = RepeatByte(0xFF as U8, 9)
+	u64Over2.Push(0x02 as U8)
+	ExpectU64Overflow(t, u64Over2, "bytes: varint overflows 64 bits")
+	let u64OverCont = RepeatByte(0xFF as U8, 9)
+	u64OverCont.Push(0x81 as U8)
+	ExpectU64Overflow(t, u64OverCont, "bytes: varint overflows 64 bits")
+	let u64Max9 = RepeatByte(0xFF as U8, 10)
+	ExpectU64Overflow(t, u64Max9, "bytes: varint overflows 64 bits")
+
+	// Non-minimal 10th byte 0x00 is accepted; 9 high-bit bytes without 10th are truncated.
+	let u64NonMin = RepeatByte(0xFF as U8, 9)
+	u64NonMin.Push(0x00 as U8)
+	match ReadUvarint64(u64NonMin, 0) {
+		.Ok(d) => {
+			t.Equal(d.value, 9223372036854775807u64)
+			t.Equal(d.next, 10)
+		}
+		.Err(e) => t.Fail(e.ToString())
+	}
+	ExpectU64Truncated(t, RepeatByte(0xFF as U8, 9))
+
+	// SLEB128 10th byte must be 0x00 or 0x7F; other values overflow 64 bits.
+	let slebMin = RepeatByte(0x80 as U8, 9)
+	slebMin.Push(0x7F as U8)
+	match ReadSleb128(slebMin, 0) {
+		.Ok(d) => {
+			t.Equal(d.value, -9223372036854775807 - 1)
+			t.Equal(d.next, 10)
+		}
+		.Err(e) => t.Fail(e.ToString())
+	}
+	let slebZero = RepeatByte(0x80 as U8, 9)
+	slebZero.Push(0x00 as U8)
+	match ReadSleb128Slice(slebZero.AsSlice(), 0) {
+		.Ok(d) => {
+			t.Equal(d.value, 0)
+			t.Equal(d.next, 10)
+		}
+		.Err(e) => t.Fail(e.ToString())
+	}
+	let slebBad01 = RepeatByte(0x80 as U8, 9)
+	slebBad01.Push(0x01 as U8)
+	match ReadSleb128(slebBad01, 0) {
+		.Ok(_) => t.Fail("sleb 10th byte 0x01 must overflow")
+		.Err(e) => AssertBytesErr(t, e, BytesErrorKind.InvalidLength, "bytes: sleb128 overflows 64 bits")
+	}
+	let slebBad80 = RepeatByte(0x80 as U8, 9)
+	slebBad80.Push(0x80 as U8)
+	match ReadSleb128Slice(slebBad80.AsSlice(), 0) {
+		.Ok(_) => t.Fail("sleb 10th byte 0x80 must overflow")
+		.Err(e) => AssertBytesErr(t, e, BytesErrorKind.InvalidLength, "bytes: sleb128 overflows 64 bits")
+	}
+	let slebTrunc = RepeatByte(0x80 as U8, 9)
+	match ReadSleb128(slebTrunc, 0) {
+		.Ok(_) => t.Fail("sleb truncated at 9 bytes must reject")
+		.Err(e) => AssertBytesErr(t, e, BytesErrorKind.OutOfBounds, "bytes: truncated varint")
+	}
 }

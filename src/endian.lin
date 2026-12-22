@@ -1,19 +1,20 @@
 //! Bounds-checked big-endian and little-endian integer encoding and decoding.
 //!
-//! Fixed-width `AppendU*` helpers encode into a stack `Array[U8, N]` and append the
-//! whole width through `List.AppendSlice` in one batch instead of 2/4/8 `Push` calls.
+//! Reads delegate to the `@NoGC` `core.bits.ReadU*` kernels and writes use
+//! `core.bits.WriteU*`; fixed-width `AppendU*` helpers encode into a stack
+//! `Array[U8, N]` and append the whole width through `List.AppendSlice` in one
+//! batch instead of 2/4/8 `Push` calls.
+
+@file:When(BuildTarget.HAS_GC)
+
+import core.bits
+import core.mem
 
 const U16_WIDTH: I64 = 2
 const U32_WIDTH: I64 = 4
 const U64_WIDTH: I64 = 8
 
-fun CheckReadBounds(bufLen: I64, offset: I64, width: I64) -> Unit ! BytesError {
-	if offset < 0 || width > bufLen - offset {
-		return .Err(BytesError.OutOfBounds("bytes: read out of bounds"))
-	}
-	.Ok(.())
-}
-
+@NoGC
 fun CheckWriteBounds(bufLen: I64, offset: I64, width: I64) -> Unit ! BytesError {
 	if offset < 0 || width > bufLen - offset {
 		return .Err(BytesError.OutOfBounds("bytes: write out of bounds"))
@@ -22,221 +23,235 @@ fun CheckWriteBounds(bufLen: I64, offset: I64, width: I64) -> Unit ! BytesError 
 }
 
 /// Reads an unsigned 16-bit big-endian integer from `buf` starting at `offset`.
+@NoGC
 pub fun ReadU16Be(buf: List[U8], offset: I64) -> U16 ! BytesError {
-	try CheckReadBounds(buf.Len(), offset, U16_WIDTH)
-	let b0 = buf[offset] as U16
-	let b1 = buf[offset + 1] as U16
-	.Ok(b0 << 8 as U16 | b1)
+	match bits.ReadU16BE(buf.AsSlice(), offset) {
+		.Some(v) => .Ok(v)
+		.None => .Err(BytesError.OutOfBounds("bytes: read out of bounds"))
+	}
 }
 
 /// Reads an unsigned 16-bit little-endian integer from `buf` starting at `offset`.
+@NoGC
 pub fun ReadU16Le(buf: List[U8], offset: I64) -> U16 ! BytesError {
-	try CheckReadBounds(buf.Len(), offset, U16_WIDTH)
-	let b0 = buf[offset] as U16
-	let b1 = buf[offset + 1] as U16
-	.Ok(b0 | b1 << 8 as U16)
+	match bits.ReadU16LE(buf.AsSlice(), offset) {
+		.Some(v) => .Ok(v)
+		.None => .Err(BytesError.OutOfBounds("bytes: read out of bounds"))
+	}
 }
 
 /// Reads an unsigned 32-bit big-endian integer from `buf` starting at `offset`.
+@NoGC
 pub fun ReadU32Be(buf: List[U8], offset: I64) -> U32 ! BytesError {
-	try CheckReadBounds(buf.Len(), offset, U32_WIDTH)
-	let b0 = buf[offset] as U32
-	let b1 = buf[offset + 1] as U32
-	let b2 = buf[offset + 2] as U32
-	let b3 = buf[offset + 3] as U32
-	.Ok(b0 << 24 as U32 | b1 << 16 as U32 | b2 << 8 as U32 | b3)
+	match bits.ReadU32BE(buf.AsSlice(), offset) {
+		.Some(v) => .Ok(v)
+		.None => .Err(BytesError.OutOfBounds("bytes: read out of bounds"))
+	}
 }
 
 /// Reads an unsigned 32-bit little-endian integer from `buf` starting at `offset`.
+@NoGC
 pub fun ReadU32Le(buf: List[U8], offset: I64) -> U32 ! BytesError {
-	try CheckReadBounds(buf.Len(), offset, U32_WIDTH)
-	let b0 = buf[offset] as U32
-	let b1 = buf[offset + 1] as U32
-	let b2 = buf[offset + 2] as U32
-	let b3 = buf[offset + 3] as U32
-	.Ok(b0 | b1 << 8 as U32 | b2 << 16 as U32 | b3 << 24 as U32)
+	match bits.ReadU32LE(buf.AsSlice(), offset) {
+		.Some(v) => .Ok(v)
+		.None => .Err(BytesError.OutOfBounds("bytes: read out of bounds"))
+	}
 }
 
 /// Reads an unsigned 64-bit big-endian integer from `buf` starting at `offset`.
+@NoGC
 pub fun ReadU64Be(buf: List[U8], offset: I64) -> U64 ! BytesError {
-	try CheckReadBounds(buf.Len(), offset, U64_WIDTH)
-	let hi = buf[offset] as U64 << 24 as U64 | buf[offset + 1] as U64 << 16 as U64 | buf[offset + 2] as U64 << 8 as U64 | buf[offset + 3] as U64
-	let lo = buf[offset + 4] as U64 << 24 as U64 | buf[offset + 5] as U64 << 16 as U64 | buf[offset + 6] as U64 << 8 as U64 | buf[offset + 7] as U64
-	.Ok(hi << 32 as U64 | lo)
+	match bits.ReadU64BE(buf.AsSlice(), offset) {
+		.Some(v) => .Ok(v)
+		.None => .Err(BytesError.OutOfBounds("bytes: read out of bounds"))
+	}
 }
 
 /// Reads an unsigned 64-bit little-endian integer from `buf` starting at `offset`.
+@NoGC
 pub fun ReadU64Le(buf: List[U8], offset: I64) -> U64 ! BytesError {
-	try CheckReadBounds(buf.Len(), offset, U64_WIDTH)
-	let lo = buf[offset] as U64 | buf[offset + 1] as U64 << 8 as U64 | buf[offset + 2] as U64 << 16 as U64 | buf[offset + 3] as U64 << 24 as U64
-	let hi = buf[offset + 4] as U64 | buf[offset + 5] as U64 << 8 as U64 | buf[offset + 6] as U64 << 16 as U64 | buf[offset + 7] as U64 << 24 as U64
-	.Ok(lo | hi << 32 as U64)
+	match bits.ReadU64LE(buf.AsSlice(), offset) {
+		.Some(v) => .Ok(v)
+		.None => .Err(BytesError.OutOfBounds("bytes: read out of bounds"))
+	}
 }
 
 /// Reads an unsigned 16-bit big-endian integer from a read-only `Slice[U8]` at `offset`.
+@NoGC
 pub fun ReadU16BeSlice(buf: Slice[U8], offset: I64) -> U16 ! BytesError {
-	try CheckReadBounds(buf.Len(), offset, U16_WIDTH)
-	.Ok(buf[offset] as U16 << 8 as U16 | buf[offset + 1] as U16)
+	match bits.ReadU16BE(buf, offset) {
+		.Some(v) => .Ok(v)
+		.None => .Err(BytesError.OutOfBounds("bytes: read out of bounds"))
+	}
 }
 
 /// Reads an unsigned 16-bit little-endian integer from a read-only `Slice[U8]` at `offset`.
+@NoGC
 pub fun ReadU16LeSlice(buf: Slice[U8], offset: I64) -> U16 ! BytesError {
-	try CheckReadBounds(buf.Len(), offset, U16_WIDTH)
-	.Ok(buf[offset] as U16 | buf[offset + 1] as U16 << 8 as U16)
+	match bits.ReadU16LE(buf, offset) {
+		.Some(v) => .Ok(v)
+		.None => .Err(BytesError.OutOfBounds("bytes: read out of bounds"))
+	}
 }
 
 /// Reads an unsigned 32-bit big-endian integer from a read-only `Slice[U8]` at `offset`.
+@NoGC
 pub fun ReadU32BeSlice(buf: Slice[U8], offset: I64) -> U32 ! BytesError {
-	try CheckReadBounds(buf.Len(), offset, U32_WIDTH)
-	.Ok(buf[offset] as U32 << 24 as U32 | buf[offset + 1] as U32 << 16 as U32 | buf[offset + 2] as U32 << 8 as U32 | buf[offset + 3] as U32)
+	match bits.ReadU32BE(buf, offset) {
+		.Some(v) => .Ok(v)
+		.None => .Err(BytesError.OutOfBounds("bytes: read out of bounds"))
+	}
 }
 
 /// Reads an unsigned 32-bit little-endian integer from a read-only `Slice[U8]` at `offset`.
+@NoGC
 pub fun ReadU32LeSlice(buf: Slice[U8], offset: I64) -> U32 ! BytesError {
-	try CheckReadBounds(buf.Len(), offset, U32_WIDTH)
-	.Ok(buf[offset] as U32 | buf[offset + 1] as U32 << 8 as U32 | buf[offset + 2] as U32 << 16 as U32 | buf[offset + 3] as U32 << 24 as U32)
+	match bits.ReadU32LE(buf, offset) {
+		.Some(v) => .Ok(v)
+		.None => .Err(BytesError.OutOfBounds("bytes: read out of bounds"))
+	}
 }
 
 /// Reads an unsigned 64-bit big-endian integer from a read-only `Slice[U8]` at `offset`.
+@NoGC
 pub fun ReadU64BeSlice(buf: Slice[U8], offset: I64) -> U64 ! BytesError {
-	try CheckReadBounds(buf.Len(), offset, U64_WIDTH)
-	let hi = buf[offset] as U64 << 24 as U64 | buf[offset + 1] as U64 << 16 as U64 | buf[offset + 2] as U64 << 8 as U64 | buf[offset + 3] as U64
-	let lo = buf[offset + 4] as U64 << 24 as U64 | buf[offset + 5] as U64 << 16 as U64 | buf[offset + 6] as U64 << 8 as U64 | buf[offset + 7] as U64
-	.Ok(hi << 32 as U64 | lo)
+	match bits.ReadU64BE(buf, offset) {
+		.Some(v) => .Ok(v)
+		.None => .Err(BytesError.OutOfBounds("bytes: read out of bounds"))
+	}
 }
 
 /// Reads an unsigned 64-bit little-endian integer from a read-only `Slice[U8]` at `offset`.
+@NoGC
 pub fun ReadU64LeSlice(buf: Slice[U8], offset: I64) -> U64 ! BytesError {
-	try CheckReadBounds(buf.Len(), offset, U64_WIDTH)
-	let lo = buf[offset] as U64 | buf[offset + 1] as U64 << 8 as U64 | buf[offset + 2] as U64 << 16 as U64 | buf[offset + 3] as U64 << 24 as U64
-	let hi = buf[offset + 4] as U64 | buf[offset + 5] as U64 << 8 as U64 | buf[offset + 6] as U64 << 16 as U64 | buf[offset + 7] as U64 << 24 as U64
-	.Ok(lo | hi << 32 as U64)
+	match bits.ReadU64LE(buf, offset) {
+		.Some(v) => .Ok(v)
+		.None => .Err(BytesError.OutOfBounds("bytes: read out of bounds"))
+	}
 }
 
 /// Writes an unsigned 16-bit big-endian integer into `buf` at `offset`.
+@NoGC
 pub fun WriteU16Be(buf: List[U8], offset: I64, val: U16) -> Unit ! BytesError {
 	try CheckWriteBounds(buf.Len(), offset, U16_WIDTH)
-	buf[offset] = (val >> 8 as U16 & 0xFF as U16) as U8
-	buf[offset + 1] = (val & 0xFF as U16) as U8
+	fixed (buf) {
+		unsafe {
+			bits.WriteU16BE(buf.AsPtr(), offset, val)
+		}
+	}
 	.Ok(.())
 }
 
 /// Writes an unsigned 16-bit little-endian integer into `buf` at `offset`.
+@NoGC
 pub fun WriteU16Le(buf: List[U8], offset: I64, val: U16) -> Unit ! BytesError {
 	try CheckWriteBounds(buf.Len(), offset, U16_WIDTH)
-	buf[offset] = (val & 0xFF as U16) as U8
-	buf[offset + 1] = (val >> 8 as U16 & 0xFF as U16) as U8
+	fixed (buf) {
+		unsafe {
+			bits.WriteU16LE(buf.AsPtr(), offset, val)
+		}
+	}
 	.Ok(.())
 }
 
 /// Writes an unsigned 32-bit big-endian integer into `buf` at `offset`.
+@NoGC
 pub fun WriteU32Be(buf: List[U8], offset: I64, val: U32) -> Unit ! BytesError {
 	try CheckWriteBounds(buf.Len(), offset, U32_WIDTH)
-	buf[offset] = (val >> 24 as U32 & 0xFF as U32) as U8
-	buf[offset + 1] = (val >> 16 as U32 & 0xFF as U32) as U8
-	buf[offset + 2] = (val >> 8 as U32 & 0xFF as U32) as U8
-	buf[offset + 3] = (val & 0xFF as U32) as U8
+	fixed (buf) {
+		unsafe {
+			bits.WriteU32BE(buf.AsPtr(), offset, val)
+		}
+	}
 	.Ok(.())
 }
 
 /// Writes an unsigned 32-bit little-endian integer into `buf` at `offset`.
+@NoGC
 pub fun WriteU32Le(buf: List[U8], offset: I64, val: U32) -> Unit ! BytesError {
 	try CheckWriteBounds(buf.Len(), offset, U32_WIDTH)
-	buf[offset] = (val & 0xFF as U32) as U8
-	buf[offset + 1] = (val >> 8 as U32 & 0xFF as U32) as U8
-	buf[offset + 2] = (val >> 16 as U32 & 0xFF as U32) as U8
-	buf[offset + 3] = (val >> 24 as U32 & 0xFF as U32) as U8
+	fixed (buf) {
+		unsafe {
+			bits.WriteU32LE(buf.AsPtr(), offset, val)
+		}
+	}
 	.Ok(.())
 }
 
 /// Writes an unsigned 64-bit big-endian integer into `buf` at `offset`.
+@NoGC
 pub fun WriteU64Be(buf: List[U8], offset: I64, val: U64) -> Unit ! BytesError {
 	try CheckWriteBounds(buf.Len(), offset, U64_WIDTH)
-	buf[offset] = (val >> 56 as U64 & 0xFF as U64) as U8
-	buf[offset + 1] = (val >> 48 as U64 & 0xFF as U64) as U8
-	buf[offset + 2] = (val >> 40 as U64 & 0xFF as U64) as U8
-	buf[offset + 3] = (val >> 32 as U64 & 0xFF as U64) as U8
-	buf[offset + 4] = (val >> 24 as U64 & 0xFF as U64) as U8
-	buf[offset + 5] = (val >> 16 as U64 & 0xFF as U64) as U8
-	buf[offset + 6] = (val >> 8 as U64 & 0xFF as U64) as U8
-	buf[offset + 7] = (val & 0xFF as U64) as U8
+	fixed (buf) {
+		unsafe {
+			bits.WriteU64BE(buf.AsPtr(), offset, val)
+		}
+	}
 	.Ok(.())
 }
 
 /// Writes an unsigned 64-bit little-endian integer into `buf` at `offset`.
+@NoGC
 pub fun WriteU64Le(buf: List[U8], offset: I64, val: U64) -> Unit ! BytesError {
 	try CheckWriteBounds(buf.Len(), offset, U64_WIDTH)
-	buf[offset] = (val & 0xFF as U64) as U8
-	buf[offset + 1] = (val >> 8 as U64 & 0xFF as U64) as U8
-	buf[offset + 2] = (val >> 16 as U64 & 0xFF as U64) as U8
-	buf[offset + 3] = (val >> 24 as U64 & 0xFF as U64) as U8
-	buf[offset + 4] = (val >> 32 as U64 & 0xFF as U64) as U8
-	buf[offset + 5] = (val >> 40 as U64 & 0xFF as U64) as U8
-	buf[offset + 6] = (val >> 48 as U64 & 0xFF as U64) as U8
-	buf[offset + 7] = (val >> 56 as U64 & 0xFF as U64) as U8
+	fixed (buf) {
+		unsafe {
+			bits.WriteU64LE(buf.AsPtr(), offset, val)
+		}
+	}
 	.Ok(.())
 }
 
 /// Appends an unsigned 16-bit big-endian integer to `dst`.
 pub fun AppendU16Be(dst: List[U8], val: U16) {
-	var tmp: Array[U8, 2] = Array.Zero()
-	tmp[0] = (val >> 8 as U16 & 0xFF as U16) as U8
-	tmp[1] = (val & 0xFF as U16) as U8
+	var tmp: Array[U8, 2] = unsafe mem.Uninit[Array[U8, 2]]()
+	unsafe {
+		bits.WriteU16BE(tmp.AsPtr(), 0, val)
+	}
 	dst.AppendSlice(tmp.AsSlice())
 }
 
 /// Appends an unsigned 16-bit little-endian integer to `dst`.
 pub fun AppendU16Le(dst: List[U8], val: U16) {
-	var tmp: Array[U8, 2] = Array.Zero()
-	tmp[0] = (val & 0xFF as U16) as U8
-	tmp[1] = (val >> 8 as U16 & 0xFF as U16) as U8
+	var tmp: Array[U8, 2] = unsafe mem.Uninit[Array[U8, 2]]()
+	unsafe {
+		bits.WriteU16LE(tmp.AsPtr(), 0, val)
+	}
 	dst.AppendSlice(tmp.AsSlice())
 }
 
 /// Appends an unsigned 32-bit big-endian integer to `dst`.
 pub fun AppendU32Be(dst: List[U8], val: U32) {
-	var tmp: Array[U8, 4] = Array.Zero()
-	tmp[0] = (val >> 24 as U32 & 0xFF as U32) as U8
-	tmp[1] = (val >> 16 as U32 & 0xFF as U32) as U8
-	tmp[2] = (val >> 8 as U32 & 0xFF as U32) as U8
-	tmp[3] = (val & 0xFF as U32) as U8
+	var tmp: Array[U8, 4] = unsafe mem.Uninit[Array[U8, 4]]()
+	unsafe {
+		bits.WriteU32BE(tmp.AsPtr(), 0, val)
+	}
 	dst.AppendSlice(tmp.AsSlice())
 }
 
 /// Appends an unsigned 32-bit little-endian integer to `dst`.
 pub fun AppendU32Le(dst: List[U8], val: U32) {
-	var tmp: Array[U8, 4] = Array.Zero()
-	tmp[0] = (val & 0xFF as U32) as U8
-	tmp[1] = (val >> 8 as U32 & 0xFF as U32) as U8
-	tmp[2] = (val >> 16 as U32 & 0xFF as U32) as U8
-	tmp[3] = (val >> 24 as U32 & 0xFF as U32) as U8
+	var tmp: Array[U8, 4] = unsafe mem.Uninit[Array[U8, 4]]()
+	unsafe {
+		bits.WriteU32LE(tmp.AsPtr(), 0, val)
+	}
 	dst.AppendSlice(tmp.AsSlice())
 }
 
 /// Appends an unsigned 64-bit big-endian integer to `dst`.
 pub fun AppendU64Be(dst: List[U8], val: U64) {
-	var tmp: Array[U8, 8] = Array.Zero()
-	tmp[0] = (val >> 56 as U64 & 0xFF as U64) as U8
-	tmp[1] = (val >> 48 as U64 & 0xFF as U64) as U8
-	tmp[2] = (val >> 40 as U64 & 0xFF as U64) as U8
-	tmp[3] = (val >> 32 as U64 & 0xFF as U64) as U8
-	tmp[4] = (val >> 24 as U64 & 0xFF as U64) as U8
-	tmp[5] = (val >> 16 as U64 & 0xFF as U64) as U8
-	tmp[6] = (val >> 8 as U64 & 0xFF as U64) as U8
-	tmp[7] = (val & 0xFF as U64) as U8
+	var tmp: Array[U8, 8] = unsafe mem.Uninit[Array[U8, 8]]()
+	unsafe {
+		bits.WriteU64BE(tmp.AsPtr(), 0, val)
+	}
 	dst.AppendSlice(tmp.AsSlice())
 }
 
 /// Appends an unsigned 64-bit little-endian integer to `dst`.
 pub fun AppendU64Le(dst: List[U8], val: U64) {
-	var tmp: Array[U8, 8] = Array.Zero()
-	tmp[0] = (val & 0xFF as U64) as U8
-	tmp[1] = (val >> 8 as U64 & 0xFF as U64) as U8
-	tmp[2] = (val >> 16 as U64 & 0xFF as U64) as U8
-	tmp[3] = (val >> 24 as U64 & 0xFF as U64) as U8
-	tmp[4] = (val >> 32 as U64 & 0xFF as U64) as U8
-	tmp[5] = (val >> 40 as U64 & 0xFF as U64) as U8
-	tmp[6] = (val >> 48 as U64 & 0xFF as U64) as U8
-	tmp[7] = (val >> 56 as U64 & 0xFF as U64) as U8
+	var tmp: Array[U8, 8] = unsafe mem.Uninit[Array[U8, 8]]()
+	unsafe {
+		bits.WriteU64LE(tmp.AsPtr(), 0, val)
+	}
 	dst.AppendSlice(tmp.AsSlice())
 }

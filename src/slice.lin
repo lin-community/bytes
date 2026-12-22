@@ -1,7 +1,12 @@
 //! Byte-buffer bulk append, bounds-checked copy, comparison, and search utilities.
 //!
 //! Append helpers use `List[T].Reserve` / `AppendSlice` / `AppendAll` so bulk writes
-//! copy through a single runtime call instead of per-byte `Push` loops.
+//! copy through a single runtime call instead of per-byte `Push` loops. Equality
+//! and substring search delegate to native `Slice[U8]` equality and `std.bytes`.
+
+@file:When(BuildTarget.HAS_GC)
+
+import std.bytes
 
 /// Appends all bytes from a read-only `Slice[U8]` to `dst`.
 pub fun AppendSlice(dst: List[U8], src: Slice[U8]) {
@@ -38,6 +43,7 @@ pub fun AppendString(dst: List[U8], s: String) {
 /// Copies `src` into `dst` starting at `dstOffset`, returning `src.Len()`.
 ///
 /// Returns `.Err(.OutOfBounds)` if `dstOffset < 0` or `dstOffset + src.Len() > dst.Len()`.
+@NoGC
 pub fun CopyInto(dst: List[U8], dstOffset: I64, src: List[U8]) -> I64 ! BytesError {
 	let n = src.Len()
 	if dstOffset < 0 || n > dst.Len() - dstOffset {
@@ -52,6 +58,7 @@ pub fun CopyInto(dst: List[U8], dstOffset: I64, src: List[U8]) -> I64 ! BytesErr
 }
 
 /// Copies a read-only `Slice[U8]` into `dst` starting at `dstOffset`, returning `src.Len()`.
+@NoGC
 pub fun CopyIntoSlice(dst: List[U8], dstOffset: I64, src: Slice[U8]) -> I64 ! BytesError {
 	let n = src.Len()
 	if dstOffset < 0 || n > dst.Len() - dstOffset {
@@ -66,44 +73,30 @@ pub fun CopyIntoSlice(dst: List[U8], dstOffset: I64, src: Slice[U8]) -> I64 ! By
 }
 
 /// Returns `true` if `a` and `b` have the same length and identical byte contents.
+@NoGC
 pub fun EqualBytes(a: List[U8], b: List[U8]) -> Bool {
-	let n = a.Len()
-	if n != b.Len() { return false }
-	var i: I64 = 0
-	for i < n {
-		if a[i] != b[i] { return false }
-		i += 1
-	}
-	true
+	a.AsSlice() == b.AsSlice()
 }
 
 /// Returns `true` if `data` starts with `prefix`.
+@NoGC
 pub fun HasPrefixBytes(data: List[U8], prefix: List[U8]) -> Bool {
 	let n = prefix.Len()
 	if n > data.Len() { return false }
-	var i: I64 = 0
-	for i < n {
-		if data[i] != prefix[i] { return false }
-		i += 1
-	}
-	true
+	data.AsSlice()[0..n] == prefix.AsSlice()
 }
 
 /// Returns `true` if `data` ends with `suffix`.
+@NoGC
 pub fun HasSuffixBytes(data: List[U8], suffix: List[U8]) -> Bool {
 	let n = suffix.Len()
 	let dLen = data.Len()
 	if n > dLen { return false }
-	let base = dLen - n
-	var i: I64 = 0
-	for i < n {
-		if data[base + i] != suffix[i] { return false }
-		i += 1
-	}
-	true
+	data.AsSlice()[dLen - n..dLen] == suffix.AsSlice()
 }
 
 /// Returns the first index of `target` in `data`, or `-1` if not present.
+@NoGC
 pub fun FindByte(data: List[U8], target: U8) -> I64 {
 	let n = data.Len()
 	var i: I64 = 0
@@ -126,37 +119,10 @@ pub fun FindBytesFrom(haystack: List[U8], needle: List[U8], start: I64) -> I64 {
 		return -1
 	}
 	if from > hLen - nLen { return -1 }
-
-	let first = needle[0]
-	if nLen == 1 {
-		var i = from
-		for i < hLen {
-			if haystack[i] == first { return i }
-			i += 1
-		}
-		return -1
+	match haystack.AsSlice()[from..hLen].IndexOf(needle.AsSlice()) {
+		.Some(idx) => from + idx
+		.None => -1
 	}
-
-	let lastIdx = nLen - 1
-	let last = needle[lastIdx]
-	let limit = hLen - nLen
-	var i = from
-	for i <= limit {
-		if haystack[i] == first && haystack[i + lastIdx] == last {
-			var j: I64 = 1
-			var matched = true
-			for j < lastIdx {
-				if haystack[i + j] != needle[j] {
-					matched = false
-					break
-				}
-				j += 1
-			}
-			if matched { return i }
-		}
-		i += 1
-	}
-	-1
 }
 
 /// Returns the first index of `needle` in `haystack`, or `-1` if not found.
@@ -166,41 +132,10 @@ pub fun FindBytes(haystack: List[U8], needle: List[U8]) -> I64 {
 
 /// Returns the first index of `needle` in `haystack` for read-only `Slice[U8]` inputs.
 pub fun FindBytesSlice(haystack: Slice[U8], needle: Slice[U8]) -> I64 {
-	let hLen = haystack.Len()
-	let nLen = needle.Len()
-	if nLen == 0 { return 0 }
-	if nLen > hLen { return -1 }
-
-	let first = needle[0]
-	if nLen == 1 {
-		var i: I64 = 0
-		for i < hLen {
-			if haystack[i] == first { return i }
-			i += 1
-		}
-		return -1
+	match haystack.IndexOf(needle) {
+		.Some(idx) => idx
+		.None => -1
 	}
-
-	let lastIdx = nLen - 1
-	let last = needle[lastIdx]
-	let limit = hLen - nLen
-	var i: I64 = 0
-	for i <= limit {
-		if haystack[i] == first && haystack[i + lastIdx] == last {
-			var j: I64 = 1
-			var matched = true
-			for j < lastIdx {
-				if haystack[i + j] != needle[j] {
-					matched = false
-					break
-				}
-				j += 1
-			}
-			if matched { return i }
-		}
-		i += 1
-	}
-	-1
 }
 
 /// Converts a `List[U8]` into a `String` containing the exact raw bytes.

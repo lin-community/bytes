@@ -88,3 +88,47 @@ fun BenchAppendList4KB(b: ^testing.Bench) {
 		b.Keep(dst.Len())
 	})
 }
+
+@Bench
+fun BenchEqualBytes1KB(b: ^testing.Bench) {
+	let a = MakePatternBytes(1024)
+	let c = MakePatternBytes(1024)
+	b.SetBytes(1024)
+	b.Iter(() => {
+		let eq = EqualBytes(a, c)
+		b.Keep(eq)
+	})
+}
+
+@Bench
+fun BenchVarintEncodeDecode256(b: ^testing.Bench) {
+	let vals: List[U64] = List[U64].WithCapacity(256)
+	var i: I64 = 0
+	for i < 256 {
+		vals.Push((i * 0x0101010101 as I64) as U64 ^ 0xA5A5A5A5A5A5A5A5u64)
+		i += 1
+	}
+	let wire: List[U8] = List[U8].WithCapacity(2048)
+	b.Iter(() => {
+		wire.Clear()
+		var k: I64 = 0
+		for k < 256 {
+			AppendUvarint64(wire, vals[k])
+			k += 1
+		}
+		var off: I64 = 0
+		k = 0
+		for k < 256 {
+			match ReadUvarint64(wire, off) {
+				.Ok(d) => {
+					off = d.next
+				}
+				.Err(_) => {
+					break
+				}
+			}
+			k += 1
+		}
+		b.Keep(off)
+	})
+}

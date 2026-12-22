@@ -20,6 +20,7 @@ pub const UTF8_BOM_LEN: I64 = 3
 ///
 /// The range is checked, not clamped: if `start < 0`, `endExclusive < start`, or
 /// `endExclusive > data.Len()`, this returns `false` (an empty in-bounds range is valid).
+@NoGC
 pub fun IsValidUtf8Range(data: List[U8], start: I64, endExclusive: I64) -> Bool {
 	if start < 0 || endExclusive < start || endExclusive > data.Len() {
 		return false
@@ -71,6 +72,7 @@ pub fun IsValidUtf8Range(data: List[U8], start: I64, endExclusive: I64) -> Bool 
 }
 
 /// Returns `true` if every byte of `data` forms strictly well-formed RFC 3629 UTF-8.
+@NoGC
 pub fun IsValidUtf8(data: List[U8]) -> Bool {
 	IsValidUtf8Range(data, 0, data.Len())
 }
@@ -78,6 +80,7 @@ pub fun IsValidUtf8(data: List[U8]) -> Bool {
 /// Returns `true` if the raw bytes of `s` form strictly well-formed RFC 3629 UTF-8.
 ///
 /// Allocates nothing. Equivalent to `IsValidUtf8(FromStringBytes(s))` without the copy.
+@NoGC
 pub fun IsValidUtf8String(s: String) -> Bool {
 	let n = s.Len()
 	var i: I64 = 0
@@ -127,11 +130,13 @@ pub fun IsValidUtf8String(s: String) -> Bool {
 }
 
 /// Returns `true` if `s` starts with the UTF-8 byte-order mark (`EF BB BF`).
+@NoGC
 pub fun HasUtf8Bom(s: String) -> Bool {
 	s.Len() >= UTF8_BOM_LEN && s.ByteAt(0) == 0xEF as U8 && s.ByteAt(1) == 0xBB as U8 && s.ByteAt(2) == 0xBF as U8
 }
 
 /// Returns `s` without a leading UTF-8 byte-order mark (`EF BB BF`), or `s` unchanged.
+@NoGC
 pub fun TrimUtf8BomPrefix(s: String) -> String {
 	if HasUtf8Bom(s) {
 		s.Slice(UTF8_BOM_LEN, s.Len())

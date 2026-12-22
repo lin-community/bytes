@@ -676,3 +676,176 @@ fun TestPreallocatedVarintAndEndianBulkWrites(t: ^testing.Test) {
 	}
 	t.Equal(off, dst.Len())
 }
+
+fun AssertOutOfBounds(t: ^testing.Test, e: BytesError, msg: String) {
+	t.Equal(e.kind.ToString(), "out of bounds")
+	t.Equal(e.message, msg)
+}
+
+@Test
+fun TestAdversarialEmptySliceAndOutOfRangeOffsets(t: ^testing.Test) {
+	let empty: List[U8] = []
+	let emptySlice: Slice[U8] = b""
+	let probeOffsets: List[I64] = [-1, 0, 1, 9223372036854775800]
+
+	var i: I64 = 0
+	for i < probeOffsets.Len() {
+		let off = probeOffsets[i]
+		match ReadU16Be(empty, off) {
+			.Ok(_) => t.Fail("empty ReadU16Be must reject")
+			.Err(e) => AssertOutOfBounds(t, e, "bytes: read out of bounds")
+		}
+		match ReadU32Le(empty, off) {
+			.Ok(_) => t.Fail("empty ReadU32Le must reject")
+			.Err(e) => AssertOutOfBounds(t, e, "bytes: read out of bounds")
+		}
+		match ReadU64Be(empty, off) {
+			.Ok(_) => t.Fail("empty ReadU64Be must reject")
+			.Err(e) => AssertOutOfBounds(t, e, "bytes: read out of bounds")
+		}
+		match ReadU16BeSlice(emptySlice, off) {
+			.Ok(_) => t.Fail("empty Slice ReadU16Be must reject")
+			.Err(e) => AssertOutOfBounds(t, e, "bytes: read out of bounds")
+		}
+		match ReadU32LeSlice(emptySlice, off) {
+			.Ok(_) => t.Fail("empty Slice ReadU32Le must reject")
+			.Err(e) => AssertOutOfBounds(t, e, "bytes: read out of bounds")
+		}
+		match ReadU64LeSlice(emptySlice, off) {
+			.Ok(_) => t.Fail("empty Slice ReadU64Le must reject")
+			.Err(e) => AssertOutOfBounds(t, e, "bytes: read out of bounds")
+		}
+		i += 1
+	}
+
+	// Exact end boundaries: 7-byte buffer rejects 8-byte reads at offset 0..7.
+	let seven = FromStringBytes("1234567")
+	var off: I64 = 0
+	for off <= 7 {
+		match ReadU64Be(seven, off) {
+			.Ok(_) => t.Fail("ReadU64Be past tail must reject")
+			.Err(e) => AssertOutOfBounds(t, e, "bytes: read out of bounds")
+		}
+		match ReadU64LeSlice(seven.AsSlice(), off) {
+			.Ok(_) => t.Fail("ReadU64LeSlice past tail must reject")
+			.Err(e) => AssertOutOfBounds(t, e, "bytes: read out of bounds")
+		}
+		off += 1
+	}
+	// Last valid 8-byte window succeeds on the exact boundary.
+	let eight = FromStringBytes("12345678")
+	match ReadU64Be(eight, 0) {
+		.Ok(v) => t.Equal(v, 0x3132333435363738u64)
+		.Err(e) => t.Fail(e.ToString())
+	}
+	match ReadU64LeSlice(eight.AsSlice(), 0) {
+		.Ok(v) => t.Equal(v, 0x3837363534333231u64)
+		.Err(e) => t.Fail(e.ToString())
+	}
+
+	// Empty destination writes reject at every width; boundaries reject past-tail writes.
+	match WriteU16Be(empty, 0, 1u16) {
+		.Ok(_) => t.Fail("empty WriteU16Be must reject")
+		.Err(e) => AssertOutOfBounds(t, e, "bytes: write out of bounds")
+	}
+	match WriteU32Le(empty, 0, 1u32) {
+		.Ok(_) => t.Fail("empty WriteU32Le must reject")
+		.Err(e) => AssertOutOfBounds(t, e, "bytes: write out of bounds")
+	}
+	match WriteU64Be(empty, 0, 1u64) {
+		.Ok(_) => t.Fail("empty WriteU64Be must reject")
+		.Err(e) => AssertOutOfBounds(t, e, "bytes: write out of bounds")
+	}
+	match WriteU64Le(seven, 0, 1u64) {
+		.Ok(_) => t.Fail("7-byte WriteU64Le must reject")
+		.Err(e) => AssertOutOfBounds(t, e, "bytes: write out of bounds")
+	}
+	match WriteU32Be(seven, 4, 1u32) {
+		.Ok(_) => t.Fail("WriteU32Be at 4 on 7 bytes must reject")
+		.Err(e) => AssertOutOfBounds(t, e, "bytes: write out of bounds")
+	}
+	match WriteU16Le(seven, 6, 1u16) {
+		.Ok(_) => t.Fail("WriteU16Le at 6 on 7 bytes must reject")
+		.Err(e) => AssertOutOfBounds(t, e, "bytes: write out of bounds")
+	}
+	match WriteU16Le(seven, -1, 1u16) {
+		.Ok(_) => t.Fail("negative WriteU16Le must reject")
+		.Err(e) => AssertOutOfBounds(t, e, "bytes: write out of bounds")
+	}
+}
+
+@Test
+fun TestAdversarialSliceSearchAndEqualityEdges(t: ^testing.Test) {
+	let empty: List[U8] = []
+	let emptySlice: Slice[U8] = b""
+	let one = FromStringBytes("a")
+	let oneSlice: Slice[U8] = b"a"
+	let hay = FromStringBytes("abracadabra")
+	let haySlice: Slice[U8] = b"abracadabra"
+
+	// Empty / equality and prefix/suffix edges.
+	t.Assert(EqualBytes(empty, empty))
+	t.Assert(!EqualBytes(empty, one))
+	t.Assert(EqualBytes(hay, hay))
+	t.Assert(emptySlice == b"")
+	t.Assert(!(emptySlice == oneSlice))
+	t.Assert(HasPrefixBytes(empty, empty))
+	t.Assert(HasPrefixBytes(one, empty))
+	t.Assert(!HasPrefixBytes(empty, one))
+	t.Assert(HasSuffixBytes(empty, empty))
+	t.Assert(HasSuffixBytes(one, empty))
+	t.Assert(!HasSuffixBytes(one, FromStringBytes("ab")))
+	t.Assert(HasPrefixBytes(hay, hay))
+	t.Assert(HasSuffixBytes(hay, hay))
+
+	// FindByte / FindBytes empty and boundary cases.
+	t.Equal(FindByte(empty, b'a'), -1)
+	t.Equal(FindByte(one, b'a'), 0)
+	t.Equal(FindBytes(empty, empty), 0)
+	t.Equal(FindBytesSlice(emptySlice, emptySlice), 0)
+	t.Equal(FindBytes(empty, one), -1)
+	t.Equal(FindBytesSlice(emptySlice, oneSlice), -1)
+	t.Equal(FindBytes(one, empty), 0)
+	t.Equal(FindBytesSlice(oneSlice, emptySlice), 0)
+	t.Equal(FindBytesFrom(hay, empty, 5), 5)
+	t.Equal(FindBytesFrom(hay, empty, -4), 0)
+	t.Equal(FindBytesFrom(hay, empty, 11), 11)
+	t.Equal(FindBytesFrom(hay, empty, 12), -1)
+	t.Equal(FindBytesFrom(hay, FromStringBytes("abra"), -3), 0)
+	t.Equal(FindBytesFrom(hay, FromStringBytes("abra"), 8), -1)
+	t.Equal(FindBytesFrom(hay, FromStringBytes("abra"), 99), -1)
+	t.Equal(FindBytesFrom(hay, FromStringBytes("a"), 10), 10)
+	t.Equal(FindBytesFrom(hay, FromStringBytes("a"), 11), -1)
+	t.Equal(FindBytesSlice(haySlice, b"cad"), 4)
+	t.Equal(FindBytesSlice(haySlice, b"abracadabrax"), -1)
+
+	// Overlapping and repeated patterns agree between List and Slice APIs.
+	let repeats = FromStringBytes("aaaaa")
+	t.Equal(FindBytes(repeats, FromStringBytes("aa")), 0)
+	t.Equal(FindBytesFrom(repeats, FromStringBytes("aa"), 1), 1)
+	t.Equal(FindBytesFrom(repeats, FromStringBytes("aaa"), 2), 2)
+	t.Equal(FindBytesSlice(b"aaaaa", b"aa"), 0)
+	t.Equal(FindBytes(repeats, FromStringBytes("aab")), -1)
+	t.Equal(FindBytesSlice(b"aaaaa", b"aab"), -1)
+}
+
+@Test
+fun TestPublicStructLiteralBackwardCompatibility(t: ^testing.Test) {
+	// Old public struct literals must remain source-compatible (no added required fields).
+	let e = BytesError{ kind: .OutOfBounds; message: "legacy" }
+	t.Equal(e.kind.ToString(), "out of bounds")
+	t.Equal(e.ToString(), "legacy")
+
+	let d64 = DecodedU64{ value: 300u64; next: 2 }
+	t.Equal(d64.value, 300u64)
+	t.Equal(d64.next, 2)
+	let d32 = DecodedU32{ value: 7u32; next: 1 }
+	t.Equal(d32.value, 7u32)
+	t.Equal(d32.next, 1)
+	let di64 = DecodedI64{ value: -9; next: 3 }
+	t.Equal(di64.value, -9)
+	t.Equal(di64.next, 3)
+	let di32 = DecodedI32{ value: -5 as I32; next: 4 }
+	t.Equal(di32.value, -5 as I32)
+	t.Equal(di32.next, 4)
+}

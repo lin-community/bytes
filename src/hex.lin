@@ -1,8 +1,13 @@
 //! Hexadecimal encoding and decoding (RFC 4648 Section 8).
 
+@file:When(BuildTarget.HAS_GC)
+
+import core.mem
+
 const HEX_LOWER_ALPHABET: String = "0123456789abcdef"
 const HEX_UPPER_ALPHABET: String = "0123456789ABCDEF"
 
+@NoGC
 fun DecodeHexNibble(b: U8) -> I64 {
 	if b >= b'0' && b <= b'9' { return (b - b'0') as I64 }
 	if b >= b'a' && b <= b'f' { return (b - b'a') as I64 + 10 }
@@ -17,7 +22,7 @@ fun HexEncodeCore(data: Slice[U8], alphabet: String) -> String {
 	let n = data.Len()
 	if n == 0 { return "" }
 	let out: List[U8] = List[U8].WithCapacity(n * 2)
-	var chunk: Array[U8, 512] = Array.Zero()
+	var chunk: Array[U8, 512] = unsafe mem.Uninit[Array[U8, 512]]()
 	var pos: I64 = 0
 	for pos < n {
 		let rem = n - pos
@@ -77,7 +82,7 @@ pub fun HexDecodeInto(s: String, dst: List[U8]) -> I64 ! BytesError {
 	let outLen = n / 2
 	if outLen == 0 { return .Ok(0) }
 	dst.Reserve(outLen)
-	var chunk: Array[U8, 128] = Array.Zero()
+	var chunk: Array[U8, 128] = unsafe mem.Uninit[Array[U8, 128]]()
 	var i: I64 = 0
 	for i < n {
 		let rem = n - i
@@ -87,9 +92,7 @@ pub fun HexDecodeInto(s: String, dst: List[U8]) -> I64 ! BytesError {
 			let hi = DecodeHexNibble(s.ByteAt(i + j))
 			let lo = DecodeHexNibble(s.ByteAt(i + j + 1))
 			if hi < 0 || lo < 0 {
-				for dst.Len() > startLen {
-					_ = dst.Pop()
-				}
+				unsafe dst.SetLen(startLen)
 				return .Err(BytesError.InvalidHex("bytes: invalid hexadecimal character at index " + I64ToString(if hi < 0 { i + j } else { i + j + 1 })))
 			}
 			chunk[j / 2] = (hi << 4 | lo) as U8
@@ -112,6 +115,7 @@ pub fun HexDecode(s: String) -> List[U8] ! BytesError {
 /// Returns the numeric value (`0..=15`) of an ASCII hexadecimal digit byte, or `.None`.
 ///
 /// Accepts `0-9`, `a-f`, and `A-F`; all other bytes return `.None`.
+@NoGC
 pub fun HexNibble(b: U8) -> ?I64 {
 	let v = DecodeHexNibble(b)
 	if v < 0 {

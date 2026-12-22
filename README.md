@@ -94,8 +94,10 @@ pub fun Main() {
 
 ## Performance Notes
 
-- `AppendSlice` / `AppendList` / `AppendRange` / `AppendString` and the fixed-width `AppendU*` helpers currently append one byte at a time (`List.Push`). This is required by the current `std.prelude.List[T]` API, which has no reserve/preallocation or bulk-append method; it is tracked in the workspace `LIN_ISSUES.md` (`ISSUE-019`).
-- Public APIs and byte contents are exact; once std exposes preallocation/bulk copy, these helpers can switch internally without breaking callers.
+- **Native 0.20 primitives**: endian reads delegate to `@NoGC` `core.bits.ReadU{16,32,64}{LE,BE}`; writes use bounded `core.bits.WriteU*` on raw pointers. `AppendU*` encodes into a stack `Array[U8, N]` and appends the whole width with one `List.AppendSlice`.
+- **Zero-copy equality & search**: `EqualBytes`, `HasPrefixBytes`, and `HasSuffixBytes` use native `Slice[U8]` value equality (`a == b` / `lin_str_eq`); `FindBytes`, `FindBytesFrom`, and `FindBytesSlice` delegate to the `std.bytes` `Slice[U8].IndexOf` fixed-pointer `mem.Equal` scan.
+- **Varint decoding**: `List[U8]` decoders delegate to the shared `Slice[U8]` decoders via `buf.AsSlice()` with no copy; encoders batch their stack scratch buffer into the destination with `AppendSlice`.
+- `AppendSlice` / `AppendList` / `AppendRange` / `AppendString` use `Reserve` / `AppendSlice` / `AppendAll` bulk operations.
 
 ## Testing & Benchmarks
 
@@ -103,7 +105,7 @@ pub fun Main() {
 lin fmt --check .
 lin check --deny-warnings .
 lin test --no-cache .
-lin bench .
+lin bench . --samples 5 --time 200ms
 ```
 
 ## License
