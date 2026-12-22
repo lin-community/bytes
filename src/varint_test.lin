@@ -443,7 +443,7 @@ fun RoundTripVarint32(t: ^testing.Test, v: I32) {
 
 @Test
 fun TestVarintRoundTripRandom(t: ^testing.Test) {
-	var rng = rand.Rng.Seed(20261221 as U64)
+	var rng = rand.Rng.FromSeed(20261221 as U64)
 	var i: I64 = 0
 	for i < 10000 {
 		let u64 = rng.NextU64()
