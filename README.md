@@ -67,14 +67,14 @@ pub fun Main() {
 
 ```toml
 [dependencies]
-"lin-community/bytes" = "0.2.0"
+"lin-community/bytes" = "0.3.2"
 ```
 
 ```bash
 lin fetch
 ```
 
-Requires Lin `>=0.19.2`.
+Requires Lin `>=0.20.0`.
 
 ## Quick Start
 
