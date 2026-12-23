@@ -1,7 +1,7 @@
 [package]
 name = "bytes"
-version = "0.3.2"
-lin = ">=0.20.0"
+version = "0.3.3"
+lin = ">=0.21.0"
 entry = "src"
 description = "Pure-Lin binary encoding, hex, byte-slice, ASCII, UTF-8, and ZigZag utilities (big/little-endian integers, hex encode/decode/nibble, slice append/copy/clone/range, strict RFC 3629 UTF-8 validation, UTF-8 BOM, ASCII case folding, byte search, ZigZag 32/64, LEB128/ZigZag varint and SLEB128)."
 description_zh = "纯 Lin 二进制编解码、十六进制、字节切片、ASCII、UTF-8 与 ZigZag 工具库（大小端整数读写、Hex 编解码/半字节、切片追加/拷贝/克隆/范围、严格 RFC 3629 UTF-8 校验、UTF-8 BOM、ASCII 大小写折叠、字节子串查找、ZigZag 32/64、LEB128/ZigZag varint 与 SLEB128）。"
