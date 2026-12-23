@@ -93,7 +93,7 @@ pub fun HexDecodeInto(s: String, dst: List[U8]) -> I64 ! BytesError {
 			let lo = DecodeHexNibble(s.ByteAt(i + j + 1))
 			if hi < 0 || lo < 0 {
 				unsafe dst.SetLen(startLen)
-				return .Err(BytesError.InvalidHex("bytes: invalid hexadecimal character at index " + I64ToString(if hi < 0 { i + j } else { i + j + 1 })))
+				return .Err(BytesError.InvalidHex("bytes: invalid hexadecimal character at index " + (if hi < 0 { i + j } else { i + j + 1 }).ToString()))
 			}
 			chunk[j / 2] = (hi << 4 | lo) as U8
 			j += 2
