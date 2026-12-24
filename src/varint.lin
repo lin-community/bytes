@@ -67,6 +67,7 @@ pub fun UvarintLen32(v: U32) -> I64 {
 
 /// Appends the shortest ULEB128 encoding of `v` to `dst`.
 pub fun AppendUvarint64(dst: List[U8], v: U64) {
+	// SAFETY: tmp[0..n] (1 <= n <= 10) is fully written before tmpSlice[0..n] is read.
 	var tmp: Array[U8, 10] = unsafe mem.Uninit[Array[U8, 10]]()
 	var x = v
 	var n: I64 = 0
@@ -83,6 +84,7 @@ pub fun AppendUvarint64(dst: List[U8], v: U64) {
 
 /// Appends the shortest ULEB128 encoding of `v` to `dst`.
 pub fun AppendUvarint32(dst: List[U8], v: U32) {
+	// SAFETY: tmp[0..n] (1 <= n <= 5) is fully written before tmpSlice[0..n] is read.
 	var tmp: Array[U8, 5] = unsafe mem.Uninit[Array[U8, 5]]()
 	var x = v
 	var n: I64 = 0
@@ -109,6 +111,7 @@ pub fun AppendVarint32(dst: List[U8], v: I32) {
 
 /// Appends the SLEB128 encoding of `v` to `dst`.
 pub fun AppendSleb128(dst: List[U8], v: I64) {
+	// SAFETY: tmp[0..n] (1 <= n <= 10) is fully written before tmpSlice[0..n] is read.
 	var tmp: Array[U8, 10] = unsafe mem.Uninit[Array[U8, 10]]()
 	var x = v
 	var n: I64 = 0

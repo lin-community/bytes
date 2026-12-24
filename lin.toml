@@ -1,6 +1,6 @@
 [package]
 name = "bytes"
-version = "0.3.4"
+version = "0.3.5"
 lin = ">=0.21.0"
 entry = "src"
 description = "Pure-Lin binary encoding, hex, byte-slice, ASCII, UTF-8, and ZigZag utilities (big/little-endian integers, hex encode/decode/nibble, slice append/copy/clone/range, strict RFC 3629 UTF-8 validation, UTF-8 BOM, ASCII case folding, byte search, ZigZag 32/64, LEB128/ZigZag varint and SLEB128)."

@@ -2,6 +2,9 @@
 
 @file:When(BuildTarget.HAS_GC)
 
+import core.bits
+import core.simd
+
 const ASCII_CASE_DELTA: U8 = 32 as U8
 
 @NoGC
@@ -21,27 +24,75 @@ fun FoldUpperByte(b: U8) -> U8 {
 /// Fast-paths and returns `s` directly without allocation when no ASCII uppercase bytes exist.
 pub fun AsciiLower(s: String) -> String {
 	let n = s.Len()
+	if n == 0 { return s }
+	let srcBytes = s.Bytes()
 	var firstUpper: I64 = -1
 	var i: I64 = 0
-	for i < n {
-		let b = s.ByteAt(i)
-		if b >= b'A' && b <= b'Z' {
-			firstUpper = i
-			break
+	if n >= 16 {
+		let baseA = simd.U8x16.Splat(b'A')
+		let maxOff = simd.U8x16.Splat(25 as U8)
+		fixed (srcBytes) {
+			// SAFETY: srcBytes is pinned via fixed; i + 16 <= n == srcBytes.Len() for every Load.
+			unsafe {
+				let ptr = srcBytes.AsPtr()
+				for i + 16 <= n {
+					let v = simd.U8x16.Load(ptr + i)
+					let shifted = v - baseA
+					let mask = shifted.Min(maxOff).EqMask(shifted)
+					if mask != 0 as U32 {
+						firstUpper = i + bits.TrailingZeros32(mask)
+						break
+					}
+					i += 16
+				}
+			}
 		}
-		i += 1
+	}
+	if firstUpper < 0 {
+		for i < n {
+			let b = srcBytes[i]
+			if b >= b'A' && b <= b'Z' {
+				firstUpper = i
+				break
+			}
+			i += 1
+		}
 	}
 	if firstUpper < 0 { return s }
 
 	let out: List[U8] = List[U8].WithCapacity(n)
 	if firstUpper > 0 {
-		let srcBytes = s.Bytes()
 		out.AppendSlice(srcBytes[0..firstUpper])
 	}
 	i = firstUpper
-	for i < n {
-		out.Push(FoldLowerByte(s.ByteAt(i)))
-		i += 1
+	if n - i >= 16 {
+		let baseA = simd.U8x16.Splat(b'A')
+		let limit = simd.U8x16.Splat(26 as U8)
+		let bit20 = simd.U8x16.Splat(ASCII_CASE_DELTA)
+		fixed (srcBytes, out) {
+			// SAFETY: srcBytes and out are pinned; out has capacity n; loop writes [firstUpper, n) completely before SetLen(n).
+			unsafe {
+				let sp = srcBytes.AsPtr()
+				let dp = out.AsPtr()
+				for i + 16 <= n {
+					let v = simd.U8x16.Load(sp + i)
+					let shifted = v - baseA
+					let delta = shifted.Min(limit) - limit & bit20
+					(v | delta).Store(dp + i)
+					i += 16
+				}
+				for i < n {
+					dp[i] = FoldLowerByte(sp[i])
+					i += 1
+				}
+				out.SetLen(n)
+			}
+		}
+	} else {
+		for i < n {
+			out.Push(FoldLowerByte(srcBytes[i]))
+			i += 1
+		}
 	}
 	String.FromBytes(out)
 }
@@ -82,10 +133,34 @@ pub fun AsciiUpper(s: String) -> String {
 pub fun AsciiEqualFold(a: String, b: String) -> Bool {
 	let n = a.Len()
 	if n != b.Len() { return false }
+	let sa = a.Bytes()
+	let sb = b.Bytes()
 	var i: I64 = 0
+	if n >= 16 {
+		let baseA = simd.U8x16.Splat(b'A')
+		let limit = simd.U8x16.Splat(26 as U8)
+		let bit20 = simd.U8x16.Splat(ASCII_CASE_DELTA)
+		fixed (sa, sb) {
+			// SAFETY: sa and sb are pinned via fixed; i + 16 <= n == sa.Len() == sb.Len() for every Load.
+			unsafe {
+				let pa = sa.AsPtr()
+				let pb = sb.AsPtr()
+				for i + 16 <= n {
+					let va = simd.U8x16.Load(pa + i)
+					let vb = simd.U8x16.Load(pb + i)
+					if va.EqMask(vb) != 0xFFFF as U32 {
+						let fa = va | (va - baseA).Min(limit) - limit & bit20
+						let fb = vb | (vb - baseA).Min(limit) - limit & bit20
+						if fa.EqMask(fb) != 0xFFFF as U32 { return false }
+					}
+					i += 16
+				}
+			}
+		}
+	}
 	for i < n {
-		let ba = a.ByteAt(i)
-		let bb = b.ByteAt(i)
+		let ba = sa[i]
+		let bb = sb[i]
 		if ba != bb && FoldLowerByte(ba) != FoldLowerByte(bb) { return false }
 		i += 1
 	}
@@ -98,9 +173,34 @@ pub fun AsciiLowerBytes(data: List[U8]) -> List[U8] {
 	if n == 0 { return [] }
 	let out: List[U8] = List[U8].WithCapacity(n)
 	var i: I64 = 0
-	for i < n {
-		out.Push(FoldLowerByte(data[i]))
-		i += 1
+	if n >= 16 {
+		let baseA = simd.U8x16.Splat(b'A')
+		let limit = simd.U8x16.Splat(26 as U8)
+		let bit20 = simd.U8x16.Splat(ASCII_CASE_DELTA)
+		fixed (data, out) {
+			// SAFETY: data and out are pinned; out has capacity n; loop writes [0, n) completely before SetLen(n).
+			unsafe {
+				let sp = data.AsPtr()
+				let dp = out.AsPtr()
+				for i + 16 <= n {
+					let v = simd.U8x16.Load(sp + i)
+					let shifted = v - baseA
+					let delta = shifted.Min(limit) - limit & bit20
+					(v | delta).Store(dp + i)
+					i += 16
+				}
+				for i < n {
+					dp[i] = FoldLowerByte(sp[i])
+					i += 1
+				}
+				out.SetLen(n)
+			}
+		}
+	} else {
+		for i < n {
+			out.Push(FoldLowerByte(data[i]))
+			i += 1
+		}
 	}
 	out
 }

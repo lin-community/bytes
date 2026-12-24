@@ -849,3 +849,82 @@ fun TestPublicStructLiteralBackwardCompatibility(t: ^testing.Test) {
 	t.Equal(di32.value, -5 as I32)
 	t.Equal(di32.next, 4)
 }
+
+@Test
+fun TestSimdFastPathBoundariesAndAllBytes(t: ^testing.Test) {
+	// Exhaustive 0..=255 byte check for AsciiLowerBytes and AsciiLower (including SIMD tail).
+	let allBytes: List[U8] = List[U8].WithCapacity(256)
+	var b: I64 = 0
+	for b < 256 {
+		allBytes.Push(b as U8)
+		b += 1
+	}
+	let loweredAll = AsciiLowerBytes(allBytes)
+	t.Equal(loweredAll.Len(), 256)
+	b = 0
+	for b < 256 {
+		let expected = if b >= b'A' as I64 && b <= b'Z' as I64 { (b + 32) as U8 } else { b as U8 }
+		t.Equal(loweredAll[b], expected)
+		b += 1
+	}
+
+	let allStr = String.FromBytes(allBytes)
+	let loweredAllStr = AsciiLower(allStr)
+	t.Equal(loweredAllStr.Len(), 256)
+	let lsBytes = loweredAllStr.Bytes()
+	b = 0
+	for b < 256 {
+		let expected = if b >= b'A' as I64 && b <= b'Z' as I64 { (b + 32) as U8 } else { b as U8 }
+		t.Equal(lsBytes[b], expected)
+		b += 1
+	}
+
+	// Non-letter boundary pairs must never fold equal in AsciiEqualFold.
+	t.Assert(!AsciiEqualFold("0123456789abcdef@", "0123456789abcdef`"))
+	t.Assert(!AsciiEqualFold("0123456789abcdef[", "0123456789abcdef{"))
+	t.Assert(AsciiEqualFold("0123456789ABCDEF@[{", "0123456789abcdef@[{"))
+	t.Assert(!AsciiEqualFold("0123456789abcdef0123456789abcdefZ", "0123456789abcdef0123456789abcdefY"))
+
+	// SIMD boundary lengths for EqualBytes, FindByte, AsciiLower, AsciiLowerBytes, AsciiEqualFold.
+	let lengths: List[I64] = [0, 1, 7, 15, 16, 17, 31, 32, 33, 47, 48, 49, 64, 65]
+	for n in lengths {
+		let a = List[U8].WithCapacity(n)
+		let c = List[U8].WithCapacity(n)
+		var i: I64 = 0
+		for i < n {
+			a.Push(b'a')
+			c.Push(b'a')
+			i += 1
+		}
+		t.Assert(EqualBytes(a, c))
+		t.Equal(FindByte(a, b'Z'), -1)
+		t.Equal(AsciiLower(String.FromBytes(a)), String.FromBytes(a))
+		t.Assert(AsciiEqualFold(String.FromBytes(a), String.FromBytes(c)))
+
+		// Test every single offset for FindByte, EqualBytes mismatch, AsciiLower, AsciiEqualFold.
+		i = 0
+		for i < n {
+			a[i] = b'Z'
+			t.Equal(FindByte(a, b'Z'), i)
+			t.Assert(!EqualBytes(a, c))
+			let sA = String.FromBytes(a)
+			let sC = String.FromBytes(c)
+			let low = AsciiLower(sA)
+			t.Equal(low.ByteAt(i), b'z')
+			if i > 0 {
+				t.Equal(low.ByteAt(0), b'a')
+			}
+			if i + 1 < n {
+				t.Equal(low.ByteAt(n - 1), b'a')
+			}
+			let lowBytes = AsciiLowerBytes(a)
+			t.Equal(lowBytes[i], b'z')
+			t.Assert(!AsciiEqualFold(sA, sC))
+			c[i] = b'z'
+			t.Assert(AsciiEqualFold(sA, String.FromBytes(c)))
+			a[i] = b'a'
+			c[i] = b'a'
+			i += 1
+		}
+	}
+}

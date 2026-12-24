@@ -22,6 +22,7 @@ fun HexEncodeCore(data: Slice[U8], alphabet: String) -> String {
 	let n = data.Len()
 	if n == 0 { return "" }
 	let out: List[U8] = List[U8].WithCapacity(n * 2)
+	// SAFETY: chunk[0..take * 2] is completely written before AppendSlice reads it; U8 is Copy.
 	var chunk: Array[U8, 512] = unsafe mem.Uninit[Array[U8, 512]]()
 	var pos: I64 = 0
 	for pos < n {
@@ -82,6 +83,7 @@ pub fun HexDecodeInto(s: String, dst: List[U8]) -> I64 ! BytesError {
 	let outLen = n / 2
 	if outLen == 0 { return .Ok(0) }
 	dst.Reserve(outLen)
+	// SAFETY: chunk[0..takeHex / 2] is completely written before AppendSlice reads it; U8 is Copy.
 	var chunk: Array[U8, 128] = unsafe mem.Uninit[Array[U8, 128]]()
 	var i: I64 = 0
 	for i < n {
@@ -92,6 +94,7 @@ pub fun HexDecodeInto(s: String, dst: List[U8]) -> I64 ! BytesError {
 			let hi = DecodeHexNibble(s.ByteAt(i + j))
 			let lo = DecodeHexNibble(s.ByteAt(i + j + 1))
 			if hi < 0 || lo < 0 {
+				// SAFETY: startLen <= dst.Len() <= dst.Cap() and U8 is trivially droppable; rolls back partial output.
 				unsafe dst.SetLen(startLen)
 				return .Err(BytesError.InvalidHex("bytes: invalid hexadecimal character at index " + (if hi < 0 { i + j } else { i + j + 1 }).ToString()))
 			}

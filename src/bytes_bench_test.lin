@@ -101,6 +101,101 @@ fun BenchEqualBytes1KB(b: ^testing.Bench) {
 }
 
 @Bench
+fun BenchEqualBytes64KB(b: ^testing.Bench) {
+	let a = MakePatternBytes(65536)
+	let c = MakePatternBytes(65536)
+	b.SetBytes(65536)
+	b.Iter(() => {
+		let eq = EqualBytes(a, c)
+		b.Keep(eq)
+	})
+}
+
+@Bench
+fun BenchFindByte64KB(b: ^testing.Bench) {
+	let data: List[U8] = List[U8].WithCapacity(65536)
+	var i: I64 = 0
+	for i < 65536 {
+		data.Push(b'a')
+		i += 1
+	}
+	data[65000] = b'Z'
+	b.SetBytes(65536)
+	b.Iter(() => {
+		let idx = FindByte(data, b'Z')
+		b.Keep(idx)
+	})
+}
+
+@Bench
+fun BenchAsciiLower1KB(b: ^testing.Bench) {
+	let raw: List[U8] = List[U8].WithCapacity(1024)
+	var i: I64 = 0
+	for i < 1024 {
+		raw.Push((b'A' as I64 + i % 26) as U8)
+		i += 1
+	}
+	let s = String.FromBytes(raw)
+	b.SetBytes(1024)
+	b.Iter(() => {
+		let out = AsciiLower(s)
+		b.Keep(out.Len())
+	})
+}
+
+@Bench
+fun BenchAsciiLowerNoop1KB(b: ^testing.Bench) {
+	let raw: List[U8] = List[U8].WithCapacity(1024)
+	var i: I64 = 0
+	for i < 1024 {
+		raw.Push((b'a' as I64 + i % 26) as U8)
+		i += 1
+	}
+	let s = String.FromBytes(raw)
+	b.SetBytes(1024)
+	b.Iter(() => {
+		let out = AsciiLower(s)
+		b.Keep(out.Len())
+	})
+}
+
+@Bench
+fun BenchAsciiLowerBytes1KB(b: ^testing.Bench) {
+	let raw: List[U8] = List[U8].WithCapacity(1024)
+	var i: I64 = 0
+	for i < 1024 {
+		let c = if i % 3 == 0 { b'A' as I64 + i % 26 } else { b'a' as I64 + i % 26 }
+		raw.Push(c as U8)
+		i += 1
+	}
+	b.SetBytes(1024)
+	b.Iter(() => {
+		let out = AsciiLowerBytes(raw)
+		b.Keep(out.Len())
+	})
+}
+
+@Bench
+fun BenchAsciiEqualFold1KB(b: ^testing.Bench) {
+	let rawA: List[U8] = List[U8].WithCapacity(1024)
+	let rawB: List[U8] = List[U8].WithCapacity(1024)
+	var i: I64 = 0
+	for i < 1024 {
+		let off = i % 26
+		rawA.Push((b'A' as I64 + off) as U8)
+		rawB.Push((b'a' as I64 + off) as U8)
+		i += 1
+	}
+	let a = String.FromBytes(rawA)
+	let c = String.FromBytes(rawB)
+	b.SetBytes(1024)
+	b.Iter(() => {
+		let eq = AsciiEqualFold(a, c)
+		b.Keep(eq)
+	})
+}
+
+@Bench
 fun BenchVarintEncodeDecode256(b: ^testing.Bench) {
 	let vals: List[U64] = List[U64].WithCapacity(256)
 	var i: I64 = 0

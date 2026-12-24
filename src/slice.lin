@@ -6,6 +6,8 @@
 
 @file:When(BuildTarget.HAS_GC)
 
+import core.bits
+import core.simd
 import std.bytes
 
 /// Appends all bytes from a read-only `Slice[U8]` to `dst`.
@@ -75,7 +77,28 @@ pub fun CopyIntoSlice(dst: List[U8], dstOffset: I64, src: Slice[U8]) -> I64 ! By
 /// Returns `true` if `a` and `b` have the same length and identical byte contents.
 @NoGC
 pub fun EqualBytes(a: List[U8], b: List[U8]) -> Bool {
-	a.AsSlice() == b.AsSlice()
+	let n = a.Len()
+	if n != b.Len() { return false }
+	if n < 16 { return a.AsSlice() == b.AsSlice() }
+	var i: I64 = 0
+	fixed (a, b) {
+		// SAFETY: a and b are pinned via fixed; i + 16 <= n == a.Len() == b.Len() for every Load.
+		unsafe {
+			let pa = a.AsPtr()
+			let pb = b.AsPtr()
+			for i + 16 <= n {
+				let va = simd.U8x16.Load(pa + i)
+				let vb = simd.U8x16.Load(pb + i)
+				if va.EqMask(vb) != 0xFFFF as U32 { return false }
+				i += 16
+			}
+		}
+	}
+	for i < n {
+		if a[i] != b[i] { return false }
+		i += 1
+	}
+	true
 }
 
 /// Returns `true` if `data` starts with `prefix`.
@@ -100,6 +123,21 @@ pub fun HasSuffixBytes(data: List[U8], suffix: List[U8]) -> Bool {
 pub fun FindByte(data: List[U8], target: U8) -> I64 {
 	let n = data.Len()
 	var i: I64 = 0
+	if n >= 16 {
+		let needle = simd.U8x16.Splat(target)
+		fixed (data) {
+			// SAFETY: data is pinned via fixed; i + 16 <= n == data.Len() for every Load.
+			unsafe {
+				let ptr = data.AsPtr()
+				for i + 16 <= n {
+					let v = simd.U8x16.Load(ptr + i)
+					let mask = v.EqMask(needle)
+					if mask != 0 as U32 { return i + bits.TrailingZeros32(mask) }
+					i += 16
+				}
+			}
+		}
+	}
 	for i < n {
 		if data[i] == target { return i }
 		i += 1
