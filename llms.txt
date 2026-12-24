@@ -1,0 +1,115 @@
+# Lin Programming Language — LLM Reference (lin 0.21.0)
+
+> Auto-generated directly from the compiler's embedded prelude SSOT and source ASTs (`lin doc --format llms`).
+
+## Syntax & Anti-Hallucination Quick Reference
+- **Declarations**: `fun Name(a: I64, b: String) -> I64 { ... }`, `let x = 1` (immutable), `var y = 2` (mutable), `const N = 10`. Visibility: `pub`, `internal`, or private by default. No `fn`, `mut`, `:=`, or mandatory semicolons.
+- **Methods & Traits**: `def Point { pub fun Len(self) -> F64 { ... }; pub fun Move(var self, dx: F64) { ... } }` and `def Point: ToString { ... }` (use `def`, NOT `impl`).
+- **Types & Generics**: `I8/I16/I32/I64/I128/ISize`, `U8/U16/U32/U64/U128/USize`, `F16/F32/F64`, `Bool`, `Char`, `String`, `Unit` (`F16`/`I128`/`U128` are non-FFI-safe across `@Extern`/`@Export`). Generics use brackets: `List[T]`, `Map[K, V]`, `Set[T]`, `?T` (`Option[T]`), `T ! E` (`Result[T, E]`), `^T` (heap ref), `*T` (unsafe raw ptr).
+- **Literals & Strings**: list `[1, 2]`, map `["k": 1]`, empty map `[:]`, struct `Point{ x: 1; y: 2 }` (separate inline fields with `;` or newlines, NOT `,`), byte literal `b'a'`, string interpolation `"hi ${name}"`, multiline indent-stripped `"""..."""` (content begins on next line), and raw strings `#"no "escape""#` / `#"""..."""#`.
+- **Control Flow**: `if cond { ... } else { ... }`, `if let .Some(v) = opt { ... }`, `for x in xs { ... }`, `for cond { ... }` (NO `while` keyword), `match v { .Ok(x) => x; .Err(e) => ... }`, `defer { ... }`.
+- **Error Handling**: `Result[T, E]` is written `T ! E` with `.Ok(v)` / `.Err(e)`. Propagate errors with prefix `try expr` (NOT postfix `?`). Coalesce `?T` with `opt ?? fallback`.
+- **Concurrency**: `let tk = spawn { ... }; tk.Join()`, `Channel[T].New(cap)` (`ch <- v`, `<-ch`), `Mutex[T].New(init)` (`.With[R]((st) => ...)` / `.Get()` / `.Set(v)`).
+- **Attributes & Testing**: `@Test fun TestFoo(t: ^testing.Test)`, `@Bench fun BenchFoo(b: ^testing.Bench)`, `@Derive(.Ord, .ToString)`, `@When(BuildTarget.OS == .Windows)`, `@file:When(...)`, `@Embed("file")`, `@Extern("sym", abi: "c")`.
+- **Machine-Readable CLI**: `lin check --format json`, `lin build --format json`, `lin test --format json`, `lin inspect --format json`, `lin targets --format json`, `lin doc --format llms`, `lin mcp`.
+
+## Module `src` [Requires: `HAS_GC`]
+Zero-allocation ASCII case folding and conversion utilities.
+- `pub fun AsciiLower(s: String) -> String` — Returns a copy of `s` with ASCII uppercase letters (`A`..`Z`) converted to lowercase.
+- `pub fun AsciiUpper(s: String) -> String` — Returns a copy of `s` with ASCII lowercase letters (`a`..`z`) converted to uppercase.
+- `pub fun AsciiEqualFold(a: String, b: String) -> Bool` — Reports whether `a` and `b` are equal under ASCII case-folding (`A`..`Z` == `a`..`z`),
+- `pub fun AsciiLowerBytes(data: List[U8]) -> List[U8]` — Returns a new `List[U8]` containing `data` with ASCII uppercase bytes converted to lowercase.
+- `pub fun AsciiEqualFoldBytes(a: List[U8], b: List[U8]) -> Bool` — Reports whether byte lists `a` and `b` are equal under ASCII case-folding.
+- `pub fun ReadU16Be(buf: List[U8], offset: I64) -> Result[U16,BytesError]` — Reads an unsigned 16-bit big-endian integer from `buf` starting at `offset`.
+- `pub fun ReadU16Le(buf: List[U8], offset: I64) -> Result[U16,BytesError]` — Reads an unsigned 16-bit little-endian integer from `buf` starting at `offset`.
+- `pub fun ReadU32Be(buf: List[U8], offset: I64) -> Result[U32,BytesError]` — Reads an unsigned 32-bit big-endian integer from `buf` starting at `offset`.
+- `pub fun ReadU32Le(buf: List[U8], offset: I64) -> Result[U32,BytesError]` — Reads an unsigned 32-bit little-endian integer from `buf` starting at `offset`.
+- `pub fun ReadU64Be(buf: List[U8], offset: I64) -> Result[U64,BytesError]` — Reads an unsigned 64-bit big-endian integer from `buf` starting at `offset`.
+- `pub fun ReadU64Le(buf: List[U8], offset: I64) -> Result[U64,BytesError]` — Reads an unsigned 64-bit little-endian integer from `buf` starting at `offset`.
+- `pub fun ReadU16BeSlice(buf: Slice[U8], offset: I64) -> Result[U16,BytesError]` — Reads an unsigned 16-bit big-endian integer from a read-only `Slice[U8]` at `offset`.
+- `pub fun ReadU16LeSlice(buf: Slice[U8], offset: I64) -> Result[U16,BytesError]` — Reads an unsigned 16-bit little-endian integer from a read-only `Slice[U8]` at `offset`.
+- `pub fun ReadU32BeSlice(buf: Slice[U8], offset: I64) -> Result[U32,BytesError]` — Reads an unsigned 32-bit big-endian integer from a read-only `Slice[U8]` at `offset`.
+- `pub fun ReadU32LeSlice(buf: Slice[U8], offset: I64) -> Result[U32,BytesError]` — Reads an unsigned 32-bit little-endian integer from a read-only `Slice[U8]` at `offset`.
+- `pub fun ReadU64BeSlice(buf: Slice[U8], offset: I64) -> Result[U64,BytesError]` — Reads an unsigned 64-bit big-endian integer from a read-only `Slice[U8]` at `offset`.
+- `pub fun ReadU64LeSlice(buf: Slice[U8], offset: I64) -> Result[U64,BytesError]` — Reads an unsigned 64-bit little-endian integer from a read-only `Slice[U8]` at `offset`.
+- `pub fun WriteU16Be(buf: List[U8], offset: I64, val: U16) -> Result[Unit,BytesError]` — Writes an unsigned 16-bit big-endian integer into `buf` at `offset`.
+- `pub fun WriteU16Le(buf: List[U8], offset: I64, val: U16) -> Result[Unit,BytesError]` — Writes an unsigned 16-bit little-endian integer into `buf` at `offset`.
+- `pub fun WriteU32Be(buf: List[U8], offset: I64, val: U32) -> Result[Unit,BytesError]` — Writes an unsigned 32-bit big-endian integer into `buf` at `offset`.
+- `pub fun WriteU32Le(buf: List[U8], offset: I64, val: U32) -> Result[Unit,BytesError]` — Writes an unsigned 32-bit little-endian integer into `buf` at `offset`.
+- `pub fun WriteU64Be(buf: List[U8], offset: I64, val: U64) -> Result[Unit,BytesError]` — Writes an unsigned 64-bit big-endian integer into `buf` at `offset`.
+- `pub fun WriteU64Le(buf: List[U8], offset: I64, val: U64) -> Result[Unit,BytesError]` — Writes an unsigned 64-bit little-endian integer into `buf` at `offset`.
+- `pub fun AppendU16Be(dst: List[U8], val: U16)` — Appends an unsigned 16-bit big-endian integer to `dst`.
+- `pub fun AppendU16Le(dst: List[U8], val: U16)` — Appends an unsigned 16-bit little-endian integer to `dst`.
+- `pub fun AppendU32Be(dst: List[U8], val: U32)` — Appends an unsigned 32-bit big-endian integer to `dst`.
+- `pub fun AppendU32Le(dst: List[U8], val: U32)` — Appends an unsigned 32-bit little-endian integer to `dst`.
+- `pub fun AppendU64Be(dst: List[U8], val: U64)` — Appends an unsigned 64-bit big-endian integer to `dst`.
+- `pub fun AppendU64Le(dst: List[U8], val: U64)` — Appends an unsigned 64-bit little-endian integer to `dst`.
+- `pub enum BytesErrorKind { OutOfBounds InvalidHex InvalidLength }` — Classification of byte-manipulation and decoding failures.
+- `pub fun BytesErrorKind.ToString(self) -> String`
+- `pub struct BytesError { pub kind: BytesErrorKind pub message: String }` — Structured error returned by bounds-checked read/write and hex decode helpers.
+- `pub fun BytesError.New(kind: BytesErrorKind, message: String) -> BytesError` — Creates a new `BytesError` with the given `kind` and `message`.
+- `pub fun BytesError.OutOfBounds(message: String) -> BytesError` — Creates an `.OutOfBounds` error.
+- `pub fun BytesError.InvalidHex(message: String) -> BytesError` — Creates an `.InvalidHex` error.
+- `pub fun BytesError.InvalidLength(message: String) -> BytesError` — Creates an `.InvalidLength` error.
+- `pub fun BytesError.ToString(self) -> String`
+- `pub fun HexEncode(data: List[U8]) -> String` — Encodes `data` into a lowercase hexadecimal string.
+- `pub fun HexEncodeUpper(data: List[U8]) -> String` — Encodes `data` into an uppercase hexadecimal string.
+- `pub fun HexEncodeSlice(data: Slice[U8]) -> String` — Encodes a read-only `Slice[U8]` into a lowercase hexadecimal string.
+- `pub fun HexEncodeUpperSlice(data: Slice[U8]) -> String` — Encodes a read-only `Slice[U8]` into an uppercase hexadecimal string.
+- `pub fun HexDecodeInto(s: String, dst: List[U8]) -> Result[I64,BytesError]` — Decodes a hexadecimal string `s` (lowercase or uppercase) and appends bytes to `dst`.
+- `pub fun HexDecode(s: String) -> Result[List[U8],BytesError]` — Decodes a hexadecimal string `s` (lowercase or uppercase) into a new `List[U8]`.
+- `pub fun HexNibble(b: U8) -> Option[I64]` — Returns the numeric value (`0..=15`) of an ASCII hexadecimal digit byte, or `.None`.
+- `pub fun BytesToHex(data: List[U8]) -> String` — Encodes `data` into a lowercase hexadecimal string (alias of `HexEncode`).
+- `pub fun HexToBytes(s: String) -> Result[List[U8],BytesError]` — Decodes a hexadecimal string into a new `List[U8]` (alias of `HexDecode`).
+- `pub fun AppendSlice(dst: List[U8], src: Slice[U8])` — Appends all bytes from a read-only `Slice[U8]` to `dst`.
+- `pub fun AppendList(dst: List[U8], src: List[U8])` — Appends all bytes from `src` (`List[U8]`) to `dst`.
+- `pub fun AppendRange(dst: List[U8], src: List[U8], start: I64, endExclusive: I64) -> Result[Unit,BytesError]` — Appends `src[start..endExclusive]` to `dst` with bounds checking.
+- `pub fun AppendString(dst: List[U8], s: String)` — Appends the raw UTF-8 bytes of `s` to `dst`.
+- `pub fun CopyInto(dst: List[U8], dstOffset: I64, src: List[U8]) -> Result[I64,BytesError]` — Copies `src` into `dst` starting at `dstOffset`, returning `src.Len()`.
+- `pub fun CopyIntoSlice(dst: List[U8], dstOffset: I64, src: Slice[U8]) -> Result[I64,BytesError]` — Copies a read-only `Slice[U8]` into `dst` starting at `dstOffset`, returning `src.Len()`.
+- `pub fun EqualBytes(a: List[U8], b: List[U8]) -> Bool` — Returns `true` if `a` and `b` have the same length and identical byte contents.
+- `pub fun HasPrefixBytes(data: List[U8], prefix: List[U8]) -> Bool` — Returns `true` if `data` starts with `prefix`.
+- `pub fun HasSuffixBytes(data: List[U8], suffix: List[U8]) -> Bool` — Returns `true` if `data` ends with `suffix`.
+- `pub fun FindByte(data: List[U8], target: U8) -> I64` — Returns the first index of `target` in `data`, or `-1` if not present.
+- `pub fun FindBytesFrom(haystack: List[U8], needle: List[U8], start: I64) -> I64` — Returns the first index >= `start` where `needle` occurs in `haystack`, or `-1` if not found.
+- `pub fun FindBytes(haystack: List[U8], needle: List[U8]) -> I64` — Returns the first index of `needle` in `haystack`, or `-1` if not found.
+- `pub fun FindBytesSlice(haystack: Slice[U8], needle: Slice[U8]) -> I64` — Returns the first index of `needle` in `haystack` for read-only `Slice[U8]` inputs.
+- `pub fun ToStringBytes(data: List[U8]) -> String` — Converts a `List[U8]` into a `String` containing the exact raw bytes.
+- `pub fun FromStringBytes(s: String) -> List[U8]` — Copies the raw bytes of `s` into a new `List[U8]`.
+- `pub fun CloneBytes(src: List[U8]) -> List[U8]` — Returns a fresh `List[U8]` copy of `src`.
+- `pub fun SliceBytes(data: List[U8], start: I64, endExclusive: I64) -> List[U8]` — Copies `data[start..endExclusive]` into a new `List[U8]` using clamped bounds.
+- `pub fun ToStringBytesRange(data: List[U8], start: I64, endExclusive: I64) -> String` — Converts `data[start..endExclusive]` into a `String` containing the exact raw bytes,
+- `pub const UTF8_BOM_LEN: I64` — Length in bytes of the UTF-8 byte-order mark (`EF BB BF`).
+- `pub fun IsValidUtf8Range(data: List[U8], start: I64, endExclusive: I64) -> Bool` — Returns `true` if `data[start..endExclusive]` is strictly well-formed RFC 3629 UTF-8.
+- `pub fun IsValidUtf8(data: List[U8]) -> Bool` — Returns `true` if every byte of `data` forms strictly well-formed RFC 3629 UTF-8.
+- `pub fun IsValidUtf8String(s: String) -> Bool` — Returns `true` if the raw bytes of `s` form strictly well-formed RFC 3629 UTF-8.
+- `pub fun HasUtf8Bom(s: String) -> Bool` — Returns `true` if `s` starts with the UTF-8 byte-order mark (`EF BB BF`).
+- `pub fun TrimUtf8BomPrefix(s: String) -> String` — Returns `s` without a leading UTF-8 byte-order mark (`EF BB BF`), or `s` unchanged.
+- `pub const MAX_VARINT_LEN32: I64` — Maximum encoded length of a 32-bit LEB128 varint.
+- `pub const MAX_VARINT_LEN64: I64` — Maximum encoded length of a 64-bit LEB128 varint / SLEB128 I64.
+- `pub struct DecodedU64 { pub value: U64 pub next: I64 }` — Decoded value plus the offset of the first byte after the varint.
+- `pub struct DecodedU32 { pub value: U32 pub next: I64 }`
+- `pub struct DecodedI64 { pub value: I64 pub next: I64 }`
+- `pub struct DecodedI32 { pub value: I32 pub next: I64 }`
+- `pub fun UvarintLen64(v: U64) -> I64` — Returns the encoded byte length of `v` as a shortest-form ULEB128 varint.
+- `pub fun UvarintLen32(v: U32) -> I64` — Returns the encoded byte length of `v` as a shortest-form ULEB128 varint.
+- `pub fun AppendUvarint64(dst: List[U8], v: U64)` — Appends the shortest ULEB128 encoding of `v` to `dst`.
+- `pub fun AppendUvarint32(dst: List[U8], v: U32)` — Appends the shortest ULEB128 encoding of `v` to `dst`.
+- `pub fun AppendVarint64(dst: List[U8], v: I64)` — Appends the ZigZag-encoded (protobuf `sint64`) varint for `v` to `dst`.
+- `pub fun AppendVarint32(dst: List[U8], v: I32)` — Appends the ZigZag-encoded (protobuf `sint32`) varint for `v` to `dst`.
+- `pub fun AppendSleb128(dst: List[U8], v: I64)` — Appends the SLEB128 encoding of `v` to `dst`.
+- `pub fun ReadUvarint64(buf: List[U8], offset: I64) -> Result[DecodedU64,BytesError]` — Decodes a ULEB128 unsigned 64-bit varint from `buf` starting at `offset`.
+- `pub fun ReadUvarint32(buf: List[U8], offset: I64) -> Result[DecodedU32,BytesError]` — Decodes a ULEB128 unsigned 32-bit varint from `buf` starting at `offset`.
+- `pub fun ReadVarint64(buf: List[U8], offset: I64) -> Result[DecodedI64,BytesError]` — Decodes a ZigZag signed 64-bit varint (protobuf `sint64`) from `buf` starting at `offset`.
+- `pub fun ReadVarint32(buf: List[U8], offset: I64) -> Result[DecodedI32,BytesError]` — Decodes a ZigZag signed 32-bit varint (protobuf `sint32`) from `buf` starting at `offset`.
+- `pub fun ReadSleb128(buf: List[U8], offset: I64) -> Result[DecodedI64,BytesError]` — Decodes a signed LEB128 `I64` from `buf` starting at `offset`.
+- `pub fun ReadUvarint64Slice(buf: Slice[U8], offset: I64) -> Result[DecodedU64,BytesError]` — Decodes a ULEB128 unsigned 64-bit varint from a read-only `Slice[U8]`.
+- `pub fun ReadUvarint32Slice(buf: Slice[U8], offset: I64) -> Result[DecodedU32,BytesError]` — Decodes a ULEB128 unsigned 32-bit varint from a read-only `Slice[U8]`.
+- `pub fun ReadVarint64Slice(buf: Slice[U8], offset: I64) -> Result[DecodedI64,BytesError]` — Decodes a ZigZag signed 64-bit varint from a read-only `Slice[U8]`.
+- `pub fun ReadVarint32Slice(buf: Slice[U8], offset: I64) -> Result[DecodedI32,BytesError]` — Decodes a ZigZag signed 32-bit varint from a read-only `Slice[U8]`.
+- `pub fun ReadSleb128Slice(buf: Slice[U8], offset: I64) -> Result[DecodedI64,BytesError]` — Decodes a signed LEB128 `I64` from a read-only `Slice[U8]`.
+- `pub fun ZigZagEncode32(v: I32) -> U32` — ZigZag-encodes a signed 32-bit integer into an unsigned 32-bit integer.
+- `pub fun ZigZagDecode32(u: U32) -> I32` — ZigZag-decodes an unsigned 32-bit integer back into a signed 32-bit integer.
+- `pub fun ZigZagEncode64(v: I64) -> U64` — ZigZag-encodes a signed 64-bit integer into an unsigned 64-bit integer.
+- `pub fun ZigZagDecode64(u: U64) -> I64` — ZigZag-decodes an unsigned 64-bit integer back into a signed 64-bit integer.
+

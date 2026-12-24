@@ -1,0 +1,23 @@
+import bytes
+
+pub fun Main() -> I64 {
+	let buf: List[U8] = []
+	bytes.AppendU32Be(buf, 0x12345678 as U32)
+	bytes.AppendUvarint64(buf, 300 as U64)
+	bytes.AppendVarint64(buf, -2 as I64)
+	bytes.AppendString(buf, "ok")
+
+	let hex = bytes.HexEncode(buf)
+	if !bytes.IsValidUtf8(buf) {
+		Println("invalid utf8")
+		return 1
+	}
+	match bytes.ReadU32Be(buf, 0) {
+		.Ok(v) => Println("hex=" + hex + " u32=" + v.ToString())
+		.Err(e) => {
+			Println("read error: " + e.ToString())
+			return 1
+		}
+	}
+	0
+}

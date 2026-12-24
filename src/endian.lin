@@ -134,6 +134,7 @@ pub fun ReadU64LeSlice(buf: Slice[U8], offset: I64) -> U64 ! BytesError {
 @NoGC
 pub fun WriteU16Be(buf: List[U8], offset: I64, val: U16) -> Unit ! BytesError {
 	try CheckWriteBounds(buf.Len(), offset, U16_WIDTH)
+	// SAFETY: CheckWriteBounds verified [offset, offset + 2) <= buf.Len(); buf is pinned via fixed.
 	fixed (buf) {
 		unsafe {
 			bits.WriteU16BE(buf.AsPtr(), offset, val)
@@ -146,6 +147,7 @@ pub fun WriteU16Be(buf: List[U8], offset: I64, val: U16) -> Unit ! BytesError {
 @NoGC
 pub fun WriteU16Le(buf: List[U8], offset: I64, val: U16) -> Unit ! BytesError {
 	try CheckWriteBounds(buf.Len(), offset, U16_WIDTH)
+	// SAFETY: CheckWriteBounds verified [offset, offset + 2) <= buf.Len(); buf is pinned via fixed.
 	fixed (buf) {
 		unsafe {
 			bits.WriteU16LE(buf.AsPtr(), offset, val)
@@ -158,6 +160,7 @@ pub fun WriteU16Le(buf: List[U8], offset: I64, val: U16) -> Unit ! BytesError {
 @NoGC
 pub fun WriteU32Be(buf: List[U8], offset: I64, val: U32) -> Unit ! BytesError {
 	try CheckWriteBounds(buf.Len(), offset, U32_WIDTH)
+	// SAFETY: CheckWriteBounds verified [offset, offset + 4) <= buf.Len(); buf is pinned via fixed.
 	fixed (buf) {
 		unsafe {
 			bits.WriteU32BE(buf.AsPtr(), offset, val)
@@ -170,6 +173,7 @@ pub fun WriteU32Be(buf: List[U8], offset: I64, val: U32) -> Unit ! BytesError {
 @NoGC
 pub fun WriteU32Le(buf: List[U8], offset: I64, val: U32) -> Unit ! BytesError {
 	try CheckWriteBounds(buf.Len(), offset, U32_WIDTH)
+	// SAFETY: CheckWriteBounds verified [offset, offset + 4) <= buf.Len(); buf is pinned via fixed.
 	fixed (buf) {
 		unsafe {
 			bits.WriteU32LE(buf.AsPtr(), offset, val)
@@ -182,6 +186,7 @@ pub fun WriteU32Le(buf: List[U8], offset: I64, val: U32) -> Unit ! BytesError {
 @NoGC
 pub fun WriteU64Be(buf: List[U8], offset: I64, val: U64) -> Unit ! BytesError {
 	try CheckWriteBounds(buf.Len(), offset, U64_WIDTH)
+	// SAFETY: CheckWriteBounds verified [offset, offset + 8) <= buf.Len(); buf is pinned via fixed.
 	fixed (buf) {
 		unsafe {
 			bits.WriteU64BE(buf.AsPtr(), offset, val)
@@ -194,6 +199,7 @@ pub fun WriteU64Be(buf: List[U8], offset: I64, val: U64) -> Unit ! BytesError {
 @NoGC
 pub fun WriteU64Le(buf: List[U8], offset: I64, val: U64) -> Unit ! BytesError {
 	try CheckWriteBounds(buf.Len(), offset, U64_WIDTH)
+	// SAFETY: CheckWriteBounds verified [offset, offset + 8) <= buf.Len(); buf is pinned via fixed.
 	fixed (buf) {
 		unsafe {
 			bits.WriteU64LE(buf.AsPtr(), offset, val)
