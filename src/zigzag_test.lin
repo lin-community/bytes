@@ -20,7 +20,11 @@ fun TestZigZag32Vectors(t: ^testing.Test) {
 	t.Assert(ZigZagDecode32(4294967294u32) == 2147483647 as I32)
 	t.Assert(ZigZagDecode32(4294967295u32) == (-2147483647 - 1) as I32)
 
-	let vals: List[I32] = [0 as I32, 1 as I32, -1 as I32, 2 as I32, -2 as I32, 63 as I32, -64 as I32, 64 as I32, -65 as I32, 8191 as I32, -8192 as I32, 1000000 as I32, -1000000 as I32, 2147483647 as I32, (-2147483647 - 1) as I32]
+	let vals: List[I32] = [
+		0 as I32, 1 as I32, -1 as I32, 2 as I32, -2 as I32, 63 as I32, -64 as I32, 64 as I32,
+		-65 as I32, 8191 as I32, -8192 as I32, 1000000 as I32, -1000000 as I32, 2147483647 as I32,
+		(-2147483647 - 1) as I32,
+	]
 	var i: I64 = 0
 	for i < vals.Len() {
 		let encoded = ZigZagEncode32(vals[i])
@@ -57,7 +61,10 @@ fun TestZigZag64Vectors(t: ^testing.Test) {
 	t.Equal(ZigZagDecode64(0xFFFFFFFFFFFFFFFEu64), max64)
 	t.Equal(ZigZagDecode64(0xFFFFFFFFFFFFFFFFu64), min64)
 
-	let vals: List[I64] = [0, 1, -1, 127, -128, 255, -256, 2147483647, -2147483647 - 1, 4294967295, -4294967296, 1700000000000, -1700000000000, max64, min64]
+	let vals: List[I64] = [
+		0, 1, -1, 127, -128, 255, -256, 2147483647, -2147483647 - 1, 4294967295, -4294967296,
+		1700000000000, -1700000000000, max64, min64,
+	]
 	var i: I64 = 0
 	for i < vals.Len() {
 		let encoded = ZigZagEncode64(vals[i])

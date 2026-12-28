@@ -2,72 +2,85 @@
 
 @file:When(BuildTarget.HAS_GC)
 
-import core.mem
-
 const HEX_LOWER_ALPHABET: String = "0123456789abcdef"
 const HEX_UPPER_ALPHABET: String = "0123456789ABCDEF"
 
+const HEX_DEC_TABLE: Slice[U8] = [
+	0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8,
+	0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8,
+	0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8,
+	0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8,
+	0u8, 1u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8, 8u8, 9u8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8,
+	0xFFu8, 0xFFu8, 10u8, 11u8, 12u8, 13u8, 14u8, 15u8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8,
+	0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8,
+	0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 10u8, 11u8, 12u8, 13u8,
+	14u8, 15u8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8,
+	0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8,
+	0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8,
+	0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8,
+	0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8,
+	0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8,
+	0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8,
+	0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8,
+	0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8,
+	0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8,
+	0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8,
+	0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8,
+	0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8, 0xFFu8,
+]
+
 @NoGC
 fun DecodeHexNibble(b: U8) -> I64 {
-	if b >= b'0' && b <= b'9' { return (b - b'0') as I64 }
-	if b >= b'a' && b <= b'f' { return (b - b'a') as I64 + 10 }
-	if b >= b'A' && b <= b'F' { return (b - b'A') as I64 + 10 }
-	-1
+	let v = HEX_DEC_TABLE[b as I64]
+	if v >= 16u8 { -1 } else { v as I64 }
 }
-
-const HEX_ENCODE_CHUNK_BYTES: I64 = 256
-const HEX_DECODE_CHUNK_HEX: I64 = 256
 
 fun HexEncodeCore(data: Slice[U8], alphabet: String) -> String {
 	let n = data.Len()
-	if n == 0 { return "" }
-	let out: List[U8] = List[U8].WithCapacity(n * 2)
-	// SAFETY: chunk[0..take * 2] is completely written before AppendSlice reads it; U8 is Copy.
-	var chunk: Array[U8, 512] = unsafe mem.Uninit[Array[U8, 512]]()
-	var pos: I64 = 0
-	for pos < n {
-		let rem = n - pos
-		let take = if rem < HEX_ENCODE_CHUNK_BYTES { rem } else { HEX_ENCODE_CHUNK_BYTES }
-		var j: I64 = 0
-		for j < take {
-			let b = data[pos + j] as I64
-			chunk[j * 2] = alphabet.ByteAt(b >> 4 & 0x0F)
-			chunk[j * 2 + 1] = alphabet.ByteAt(b & 0x0F)
-			j += 1
+	if n == 0 {
+		return ""
+	}
+	let outLen = n * 2
+	let out: List[U8] = List[U8].WithCapacity(outLen)
+	fixed (data, out, alphabet) {
+		// SAFETY: data, out, and alphabet are pinned; out has capacity n * 2 and [0, n * 2) is written before SetLen.
+		unsafe {
+			let dp = data.AsPtr()
+			let op = out.AsPtr()
+			let hp = alphabet.AsPtr()
+			var i: I64 = 0
+			var j: I64 = 0
+			for i < n {
+				let b = dp[i] as I64
+				op[j] = hp[(b >> 4) & 0x0F]
+				op[j + 1] = hp[b & 0x0F]
+				i += 1
+				j += 2
+			}
+			out.SetLen(outLen)
 		}
-		let chunkSlice = chunk.AsSlice()
-		out.AppendSlice(chunkSlice[0..take * 2])
-		pos += take
 	}
 	String.FromBytes(out)
 }
 
-fun HexEncodeListWithAlphabet(data: List[U8], alphabet: String) -> String {
-	HexEncodeCore(data[0..data.Len()], alphabet)
-}
-
-fun HexEncodeSliceWithAlphabet(data: Slice[U8], alphabet: String) -> String {
-	HexEncodeCore(data, alphabet)
-}
-
 /// Encodes `data` into a lowercase hexadecimal string.
 pub fun HexEncode(data: List[U8]) -> String {
-	HexEncodeListWithAlphabet(data, HEX_LOWER_ALPHABET)
+	HexEncodeCore(data.AsSlice(), HEX_LOWER_ALPHABET)
 }
 
 /// Encodes `data` into an uppercase hexadecimal string.
 pub fun HexEncodeUpper(data: List[U8]) -> String {
-	HexEncodeListWithAlphabet(data, HEX_UPPER_ALPHABET)
+	HexEncodeCore(data.AsSlice(), HEX_UPPER_ALPHABET)
 }
 
 /// Encodes a read-only `Slice[U8]` into a lowercase hexadecimal string.
 pub fun HexEncodeSlice(data: Slice[U8]) -> String {
-	HexEncodeSliceWithAlphabet(data, HEX_LOWER_ALPHABET)
+	HexEncodeCore(data, HEX_LOWER_ALPHABET)
 }
 
 /// Encodes a read-only `Slice[U8]` into an uppercase hexadecimal string.
 pub fun HexEncodeUpperSlice(data: Slice[U8]) -> String {
-	HexEncodeSliceWithAlphabet(data, HEX_UPPER_ALPHABET)
+	HexEncodeCore(data, HEX_UPPER_ALPHABET)
 }
 
 /// Decodes a hexadecimal string `s` (lowercase or uppercase) and appends bytes to `dst`.
@@ -76,34 +89,45 @@ pub fun HexEncodeUpperSlice(data: Slice[U8]) -> String {
 /// or non-hexadecimal characters without leaving partial decoded bytes in `dst`.
 pub fun HexDecodeInto(s: String, dst: List[U8]) -> I64 ! BytesError {
 	let n = s.Len()
-	if n & 1 != 0 {
+	if (n & 1) != 0 {
 		return .Err(BytesError.InvalidLength("bytes: hex string must have even length"))
 	}
 	let startLen = dst.Len()
 	let outLen = n / 2
-	if outLen == 0 { return .Ok(0) }
+	if outLen == 0 {
+		return .Ok(0)
+	}
 	dst.Reserve(outLen)
-	// SAFETY: chunk[0..takeHex / 2] is completely written before AppendSlice reads it; U8 is Copy.
-	var chunk: Array[U8, 128] = unsafe mem.Uninit[Array[U8, 128]]()
-	var i: I64 = 0
-	for i < n {
-		let rem = n - i
-		let takeHex = if rem < HEX_DECODE_CHUNK_HEX { rem } else { HEX_DECODE_CHUNK_HEX }
-		var j: I64 = 0
-		for j < takeHex {
-			let hi = DecodeHexNibble(s.ByteAt(i + j))
-			let lo = DecodeHexNibble(s.ByteAt(i + j + 1))
-			if hi < 0 || lo < 0 {
-				// SAFETY: startLen <= dst.Len() <= dst.Cap() and U8 is trivially droppable; rolls back partial output.
-				unsafe dst.SetLen(startLen)
-				return .Err(BytesError.InvalidHex("bytes: invalid hexadecimal character at index " + (if hi < 0 { i + j } else { i + j + 1 }).ToString()))
+	let tbl = HEX_DEC_TABLE
+	var badIdx: I64 = -1
+	fixed (s, dst, tbl) {
+		// SAFETY: s, dst, and tbl are pinned; tbl has 256 entries indexed by U8 (0..=255);
+		// Reserve(outLen) guarantees [startLen, startLen + outLen) fits in dst capacity.
+		// SetLen is only called after all outLen bytes are written without error, so invalid input leaves dst unchanged.
+		unsafe {
+			let sp = s.AsPtr()
+			let op = dst.AsPtr() + startLen
+			let tp = tbl.AsPtr()
+			var i: I64 = 0
+			var j: I64 = 0
+			for i < n {
+				let hi = tp[sp[i] as I64]
+				let lo = tp[sp[i + 1] as I64]
+				if (hi | lo) >= 16u8 {
+					badIdx = if hi >= 16u8 { i } else { i + 1 }
+					break
+				}
+				op[j] = (hi << 4) | lo
+				i += 2
+				j += 1
 			}
-			chunk[j / 2] = (hi << 4 | lo) as U8
-			j += 2
+			if badIdx < 0 {
+				dst.SetLen(startLen + outLen)
+			}
 		}
-		let chunkSlice = chunk.AsSlice()
-		dst.AppendSlice(chunkSlice[0..takeHex / 2])
-		i += takeHex
+	}
+	if badIdx >= 0 {
+		return .Err(BytesError.InvalidHex("bytes: invalid hexadecimal character at index " + badIdx.ToString()))
 	}
 	.Ok(outLen)
 }
@@ -121,11 +145,7 @@ pub fun HexDecode(s: String) -> List[U8] ! BytesError {
 @NoGC
 pub fun HexNibble(b: U8) -> ?I64 {
 	let v = DecodeHexNibble(b)
-	if v < 0 {
-		.None
-	} else {
-		.Some(v)
-	}
+	if v < 0 { .None } else { .Some(v) }
 }
 
 /// Encodes `data` into a lowercase hexadecimal string (alias of `HexEncode`).

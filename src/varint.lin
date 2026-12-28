@@ -72,7 +72,7 @@ pub fun AppendUvarint64(dst: List[U8], v: U64) {
 	var x = v
 	var n: I64 = 0
 	for x >= 0x80 as U64 {
-		tmp[n] = (x & 0x7F as U64) as U8 | 0x80 as U8
+		tmp[n] = ((x & (0x7F as U64)) as U8) | (0x80 as U8)
 		x = x >> 7u64
 		n += 1
 	}
@@ -89,7 +89,7 @@ pub fun AppendUvarint32(dst: List[U8], v: U32) {
 	var x = v
 	var n: I64 = 0
 	for x >= 0x80 as U32 {
-		tmp[n] = (x & 0x7F as U32) as U8 | 0x80 as U8
+		tmp[n] = ((x & (0x7F as U32)) as U8) | (0x80 as U8)
 		x = x >> 7u32
 		n += 1
 	}
@@ -118,13 +118,13 @@ pub fun AppendSleb128(dst: List[U8], v: I64) {
 	for {
 		let b = (x & 0x7F) as U8
 		x = x >> 7
-		let signSet = b & 0x40 as U8 != 0 as U8
-		if x == 0 && !signSet || x == -1 && signSet {
+		let signSet = (b & (0x40 as U8)) != 0 as U8
+		if (x == 0 && !signSet) || (x == -1 && signSet) {
 			tmp[n] = b
 			n += 1
 			break
 		}
-		tmp[n] = b | 0x80 as U8
+		tmp[n] = b | (0x80 as U8)
 		n += 1
 	}
 	let tmpSlice = tmp.AsSlice()
@@ -150,14 +150,14 @@ fun DecodeUvarint64Slice(buf: Slice[U8], offset: I64) -> DecodedU64 ! BytesError
 		}
 		let b = buf[offset + i]
 		if i == 9 {
-			if b & 0x80 as U8 != 0 as U8 || b > 0x01 as U8 {
+			if (b & (0x80 as U8)) != 0 as U8 || b > 0x01 as U8 {
 				return .Err(BytesError.InvalidLength("bytes: varint overflows 64 bits"))
 			}
-			result = result | (b as U64 & 0x7F as U64) << 63u64
+			result = result | (((b as U64) & (0x7F as U64)) << 63u64)
 			return .Ok(DecodedU64{ value: result; next: offset + 10 })
 		}
-		result = result | (b as U64 & 0x7F as U64) << (i * 7) as U64
-		if b & 0x80 as U8 == 0 as U8 {
+		result = result | (((b as U64) & (0x7F as U64)) << ((i * 7) as U64))
+		if (b & (0x80 as U8)) == 0 as U8 {
 			return .Ok(DecodedU64{ value: result; next: offset + i + 1 })
 		}
 		i += 1
@@ -184,14 +184,14 @@ fun DecodeUvarint32Slice(buf: Slice[U8], offset: I64) -> DecodedU32 ! BytesError
 		}
 		let b = buf[offset + i]
 		if i == 4 {
-			if b & 0x80 as U8 != 0 as U8 || b > 0x0F as U8 {
+			if (b & (0x80 as U8)) != 0 as U8 || b > 0x0F as U8 {
 				return .Err(BytesError.InvalidLength("bytes: varint overflows 32 bits"))
 			}
-			result = result | (b as U32 & 0x7F as U32) << 28u32
+			result = result | (((b as U32) & (0x7F as U32)) << 28u32)
 			return .Ok(DecodedU32{ value: result; next: offset + 5 })
 		}
-		result = result | (b as U32 & 0x7F as U32) << (i * 7) as U32
-		if b & 0x80 as U8 == 0 as U8 {
+		result = result | (((b as U32) & (0x7F as U32)) << ((i * 7) as U32))
+		if (b & (0x80 as U8)) == 0 as U8 {
 			return .Ok(DecodedU32{ value: result; next: offset + i + 1 })
 		}
 		i += 1
@@ -218,17 +218,17 @@ fun DecodeSleb128Slice(buf: Slice[U8], offset: I64) -> DecodedI64 ! BytesError {
 		}
 		let b = buf[offset + i]
 		if i == 9 {
-			if b & 0x80 as U8 != 0 as U8 || b != 0x00 as U8 && b != 0x7F as U8 {
+			if (b & (0x80 as U8)) != 0 as U8 || (b != 0x00 as U8 && b != 0x7F as U8) {
 				return .Err(BytesError.InvalidLength("bytes: sleb128 overflows 64 bits"))
 			}
-			result = result | (b as U64 & 0x7F as U64) << 63u64
+			result = result | (((b as U64) & (0x7F as U64)) << 63u64)
 			return .Ok(DecodedI64{ value: result as I64; next: offset + 10 })
 		}
-		result = result | (b as U64 & 0x7F as U64) << (i * 7) as U64
-		if b & 0x80 as U8 == 0 as U8 {
+		result = result | (((b as U64) & (0x7F as U64)) << ((i * 7) as U64))
+		if (b & (0x80 as U8)) == 0 as U8 {
 			let consumedShift = (i + 1) * 7
-			if consumedShift < 64 && b & 0x40 as U8 != 0 as U8 {
-				result = result | 0xFFFFFFFFFFFFFFFF as U64 << consumedShift as U64
+			if consumedShift < 64 && (b & (0x40 as U8)) != 0 as U8 {
+				result = result | ((0xFFFFFFFFFFFFFFFF as U64) << (consumedShift as U64))
 			}
 			return .Ok(DecodedI64{ value: result as I64; next: offset + i + 1 })
 		}

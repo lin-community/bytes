@@ -460,7 +460,7 @@ fun TestVarintRoundTripRandom(t: ^testing.Test) {
 	// Boundaries around powers of two: 2^k-1, 2^k, 2^k+1 (k = 0..63)
 	var k: I64 = 0
 	for k < 64 {
-		let p: U64 = 1 as U64 << k as U64
+		let p: U64 = (1 as U64) << (k as U64)
 		RoundTripU64(t, p - 1u64)
 		RoundTripU64(t, p)
 		RoundTripU64(t, p + 1u64)
@@ -472,7 +472,7 @@ fun TestVarintRoundTripRandom(t: ^testing.Test) {
 
 	k = 0
 	for k < 32 {
-		let pw: U64 = 1 as U64 << k as U64
+		let pw: U64 = (1 as U64) << (k as U64)
 		RoundTripU32(t, (pw - 1u64) as U32)
 		RoundTripU32(t, pw as U32)
 		RoundTripU32(t, (pw + 1u64) as U32)
@@ -484,7 +484,7 @@ fun TestVarintRoundTripRandom(t: ^testing.Test) {
 
 	k = 0
 	for k < 63 {
-		let p: I64 = 1 as I64 << k as I64
+		let p: I64 = (1 as I64) << (k as I64)
 		RoundTripVarint64(t, p - 1)
 		RoundTripVarint64(t, p)
 		RoundTripVarint64(t, p + 1)
@@ -502,7 +502,7 @@ fun TestVarintRoundTripRandom(t: ^testing.Test) {
 
 	k = 0
 	for k < 31 {
-		let p: I64 = 1 as I64 << k as I64
+		let p: I64 = (1 as I64) << (k as I64)
 		RoundTripVarint32(t, (p - 1) as I32)
 		RoundTripVarint32(t, p as I32)
 		RoundTripVarint32(t, (p + 1) as I32)

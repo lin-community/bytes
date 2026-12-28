@@ -211,7 +211,7 @@ pub fun WriteU64Le(buf: List[U8], offset: I64, val: U64) -> Unit ! BytesError {
 /// Appends an unsigned 16-bit big-endian integer to `dst`.
 pub fun AppendU16Be(dst: List[U8], val: U16) {
 	// SAFETY: tmp is a stack byte array fully written by bits.WriteU16BE before being read.
-	var tmp: Array[U8, 2] = unsafe mem.Uninit[Array[U8, 2]]()
+	let tmp: Array[U8, 2] = unsafe mem.Uninit[Array[U8, 2]]()
 	// SAFETY: tmp is a stack-local Array[U8, 2]; writing 2 bytes at offset 0 is in bounds.
 	unsafe {
 		bits.WriteU16BE(tmp.AsPtr(), 0, val)
@@ -222,7 +222,7 @@ pub fun AppendU16Be(dst: List[U8], val: U16) {
 /// Appends an unsigned 16-bit little-endian integer to `dst`.
 pub fun AppendU16Le(dst: List[U8], val: U16) {
 	// SAFETY: tmp is a stack byte array fully written by bits.WriteU16LE before being read.
-	var tmp: Array[U8, 2] = unsafe mem.Uninit[Array[U8, 2]]()
+	let tmp: Array[U8, 2] = unsafe mem.Uninit[Array[U8, 2]]()
 	// SAFETY: tmp is a stack-local Array[U8, 2]; writing 2 bytes at offset 0 is in bounds.
 	unsafe {
 		bits.WriteU16LE(tmp.AsPtr(), 0, val)
@@ -233,7 +233,7 @@ pub fun AppendU16Le(dst: List[U8], val: U16) {
 /// Appends an unsigned 32-bit big-endian integer to `dst`.
 pub fun AppendU32Be(dst: List[U8], val: U32) {
 	// SAFETY: tmp is a stack byte array fully written by bits.WriteU32BE before being read.
-	var tmp: Array[U8, 4] = unsafe mem.Uninit[Array[U8, 4]]()
+	let tmp: Array[U8, 4] = unsafe mem.Uninit[Array[U8, 4]]()
 	// SAFETY: tmp is a stack-local Array[U8, 4]; writing 4 bytes at offset 0 is in bounds.
 	unsafe {
 		bits.WriteU32BE(tmp.AsPtr(), 0, val)
@@ -244,7 +244,7 @@ pub fun AppendU32Be(dst: List[U8], val: U32) {
 /// Appends an unsigned 32-bit little-endian integer to `dst`.
 pub fun AppendU32Le(dst: List[U8], val: U32) {
 	// SAFETY: tmp is a stack byte array fully written by bits.WriteU32LE before being read.
-	var tmp: Array[U8, 4] = unsafe mem.Uninit[Array[U8, 4]]()
+	let tmp: Array[U8, 4] = unsafe mem.Uninit[Array[U8, 4]]()
 	// SAFETY: tmp is a stack-local Array[U8, 4]; writing 4 bytes at offset 0 is in bounds.
 	unsafe {
 		bits.WriteU32LE(tmp.AsPtr(), 0, val)
@@ -255,7 +255,7 @@ pub fun AppendU32Le(dst: List[U8], val: U32) {
 /// Appends an unsigned 64-bit big-endian integer to `dst`.
 pub fun AppendU64Be(dst: List[U8], val: U64) {
 	// SAFETY: tmp is a stack byte array fully written by bits.WriteU64BE before being read.
-	var tmp: Array[U8, 8] = unsafe mem.Uninit[Array[U8, 8]]()
+	let tmp: Array[U8, 8] = unsafe mem.Uninit[Array[U8, 8]]()
 	// SAFETY: tmp is a stack-local Array[U8, 8]; writing 8 bytes at offset 0 is in bounds.
 	unsafe {
 		bits.WriteU64BE(tmp.AsPtr(), 0, val)
@@ -266,7 +266,7 @@ pub fun AppendU64Be(dst: List[U8], val: U64) {
 /// Appends an unsigned 64-bit little-endian integer to `dst`.
 pub fun AppendU64Le(dst: List[U8], val: U64) {
 	// SAFETY: tmp is a stack byte array fully written by bits.WriteU64LE before being read.
-	var tmp: Array[U8, 8] = unsafe mem.Uninit[Array[U8, 8]]()
+	let tmp: Array[U8, 8] = unsafe mem.Uninit[Array[U8, 8]]()
 	// SAFETY: tmp is a stack-local Array[U8, 8]; writing 8 bytes at offset 0 is in bounds.
 	unsafe {
 		bits.WriteU64LE(tmp.AsPtr(), 0, val)

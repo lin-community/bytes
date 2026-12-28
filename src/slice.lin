@@ -12,13 +12,17 @@ import std.bytes
 
 /// Appends all bytes from a read-only `Slice[U8]` to `dst`.
 pub fun AppendSlice(dst: List[U8], src: Slice[U8]) {
-	if src.Len() == 0 { return }
+	if src.Len() == 0 {
+		return
+	}
 	dst.AppendSlice(src)
 }
 
 /// Appends all bytes from `src` (`List[U8]`) to `dst`.
 pub fun AppendList(dst: List[U8], src: List[U8]) {
-	if src.Len() == 0 { return }
+	if src.Len() == 0 {
+		return
+	}
 	dst.AppendAll(src)
 }
 
@@ -28,7 +32,9 @@ pub fun AppendRange(dst: List[U8], src: List[U8], start: I64, endExclusive: I64)
 		return .Err(BytesError.OutOfBounds("bytes: append range out of bounds"))
 	}
 	let n = endExclusive - start
-	if n == 0 { return .Ok(.()) }
+	if n == 0 {
+		return .Ok(.())
+	}
 	// Reserve before slicing so appending a range of `dst` itself stays safe if the
 	// underlying storage reallocates.
 	dst.Reserve(n)
@@ -38,7 +44,9 @@ pub fun AppendRange(dst: List[U8], src: List[U8], start: I64, endExclusive: I64)
 
 /// Appends the raw UTF-8 bytes of `s` to `dst`.
 pub fun AppendString(dst: List[U8], s: String) {
-	if s.Len() == 0 { return }
+	if s.Len() == 0 {
+		return
+	}
 	dst.AppendSlice(s.Bytes())
 }
 
@@ -78,8 +86,12 @@ pub fun CopyIntoSlice(dst: List[U8], dstOffset: I64, src: Slice[U8]) -> I64 ! By
 @NoGC
 pub fun EqualBytes(a: List[U8], b: List[U8]) -> Bool {
 	let n = a.Len()
-	if n != b.Len() { return false }
-	if n < 16 { return a.AsSlice() == b.AsSlice() }
+	if n != b.Len() {
+		return false
+	}
+	if n < 16 {
+		return a.AsSlice() == b.AsSlice()
+	}
 	var i: I64 = 0
 	fixed (a, b) {
 		// SAFETY: a and b are pinned via fixed; i + 16 <= n == a.Len() == b.Len() for every Load.
@@ -89,13 +101,17 @@ pub fun EqualBytes(a: List[U8], b: List[U8]) -> Bool {
 			for i + 16 <= n {
 				let va = simd.U8x16.Load(pa + i)
 				let vb = simd.U8x16.Load(pb + i)
-				if va.EqMask(vb) != 0xFFFF as U32 { return false }
+				if va.EqMask(vb) != 0xFFFF as U32 {
+					return false
+				}
 				i += 16
 			}
 		}
 	}
 	for i < n {
-		if a[i] != b[i] { return false }
+		if a[i] != b[i] {
+			return false
+		}
 		i += 1
 	}
 	true
@@ -105,7 +121,9 @@ pub fun EqualBytes(a: List[U8], b: List[U8]) -> Bool {
 @NoGC
 pub fun HasPrefixBytes(data: List[U8], prefix: List[U8]) -> Bool {
 	let n = prefix.Len()
-	if n > data.Len() { return false }
+	if n > data.Len() {
+		return false
+	}
 	data.AsSlice()[0..n] == prefix.AsSlice()
 }
 
@@ -114,7 +132,9 @@ pub fun HasPrefixBytes(data: List[U8], prefix: List[U8]) -> Bool {
 pub fun HasSuffixBytes(data: List[U8], suffix: List[U8]) -> Bool {
 	let n = suffix.Len()
 	let dLen = data.Len()
-	if n > dLen { return false }
+	if n > dLen {
+		return false
+	}
 	data.AsSlice()[dLen - n..dLen] == suffix.AsSlice()
 }
 
@@ -132,14 +152,18 @@ pub fun FindByte(data: List[U8], target: U8) -> I64 {
 				for i + 16 <= n {
 					let v = simd.U8x16.Load(ptr + i)
 					let mask = v.EqMask(needle)
-					if mask != 0 as U32 { return i + bits.TrailingZeros32(mask) }
+					if mask != 0 as U32 {
+						return i + bits.TrailingZeros32(mask)
+					}
 					i += 16
 				}
 			}
 		}
 	}
 	for i < n {
-		if data[i] == target { return i }
+		if data[i] == target {
+			return i
+		}
 		i += 1
 	}
 	-1
@@ -153,10 +177,14 @@ pub fun FindBytesFrom(haystack: List[U8], needle: List[U8], start: I64) -> I64 {
 	let nLen = needle.Len()
 	let from = if start < 0 { 0 } else { start }
 	if nLen == 0 {
-		if from <= hLen { return from }
+		if from <= hLen {
+			return from
+		}
 		return -1
 	}
-	if from > hLen - nLen { return -1 }
+	if from > hLen - nLen {
+		return -1
+	}
 	match haystack.AsSlice()[from..hLen].IndexOf(needle.AsSlice()) {
 		.Some(idx) => from + idx
 		.None => -1
@@ -178,14 +206,18 @@ pub fun FindBytesSlice(haystack: Slice[U8], needle: Slice[U8]) -> I64 {
 
 /// Converts a `List[U8]` into a `String` containing the exact raw bytes.
 pub fun ToStringBytes(data: List[U8]) -> String {
-	if data.Len() == 0 { return "" }
+	if data.Len() == 0 {
+		return ""
+	}
 	String.FromBytes(data)
 }
 
 /// Copies the raw bytes of `s` into a new `List[U8]`.
 pub fun FromStringBytes(s: String) -> List[U8] {
 	let n = s.Len()
-	if n == 0 { return [] }
+	if n == 0 {
+		return []
+	}
 	let out: List[U8] = List[U8].WithCapacity(n)
 	out.AppendSlice(s.Bytes())
 	out
@@ -194,7 +226,9 @@ pub fun FromStringBytes(s: String) -> List[U8] {
 /// Returns a fresh `List[U8]` copy of `src`.
 pub fun CloneBytes(src: List[U8]) -> List[U8] {
 	let n = src.Len()
-	if n == 0 { return [] }
+	if n == 0 {
+		return []
+	}
 	let out: List[U8] = List[U8].WithCapacity(n)
 	out.AppendAll(src)
 	out
@@ -223,7 +257,9 @@ pub fun SliceBytes(data: List[U8], start: I64, endExclusive: I64) -> List[U8] {
 		endExclusive
 	}
 	let count = e - s
-	if count <= 0 { return [] }
+	if count <= 0 {
+		return []
+	}
 	let out: List[U8] = List[U8].WithCapacity(count)
 	out.AppendSlice(data[s..e])
 	out
@@ -247,6 +283,8 @@ pub fun ToStringBytesRange(data: List[U8], start: I64, endExclusive: I64) -> Str
 	} else {
 		endExclusive
 	}
-	if s >= e { return "" }
+	if s >= e {
+		return ""
+	}
 	String.FromBytes(data[s..e])
 }

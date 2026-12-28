@@ -4,7 +4,9 @@ import std.testing
 
 @Test
 fun TestEndianReadWriteRoundtrip(t: ^testing.Test) {
-	let buf: List[U8] = [0 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8]
+	let buf: List[U8] = [
+		0 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8,
+	]
 
 	// U16 BE/LE
 	match WriteU16Be(buf, 1, 0xABCD as U16) {
@@ -182,7 +184,9 @@ fun TestHexEncodeDecodeAndErrors(t: ^testing.Test) {
 	t.Equal(HexEncodeUpper(empty), "")
 	t.Equal(HexEncodeSlice(b""), "")
 
-	let raw: List[U8] = [0x00 as U8, 0x0F as U8, 0x10 as U8, 0xAB as U8, 0xCD as U8, 0xEF as U8, 0xFF as U8]
+	let raw: List[U8] = [
+		0x00 as U8, 0x0F as U8, 0x10 as U8, 0xAB as U8, 0xCD as U8, 0xEF as U8, 0xFF as U8,
+	]
 	t.Equal(HexEncode(raw), "000f10abcdefff")
 	t.Equal(HexEncodeUpper(raw), "000F10ABCDEFFF")
 	t.Equal(HexEncodeSlice(b"\xDE\xAD\xBE\xEF"), "deadbeef")
@@ -454,7 +458,9 @@ fun TestHexNibbleAndConvenienceWrappers(t: ^testing.Test) {
 	}
 
 	// Convenience wrappers match canonical HexEncode/HexDecode
-	let raw: List[U8] = [0x00 as U8, 0x0F as U8, 0x10 as U8, 0xAB as U8, 0xCD as U8, 0xEF as U8, 0xFF as U8]
+	let raw: List[U8] = [
+		0x00 as U8, 0x0F as U8, 0x10 as U8, 0xAB as U8, 0xCD as U8, 0xEF as U8, 0xFF as U8,
+	]
 	t.Equal(BytesToHex(raw), HexEncode(raw))
 	t.Equal(BytesToHex(raw), "000f10abcdefff")
 	let empty: List[U8] = []
@@ -638,7 +644,7 @@ fun TestPreallocatedVarintAndEndianBulkWrites(t: ^testing.Test) {
 		AppendUvarint64(dst, (i * 1000 + 7) as U64)
 		AppendSleb128(dst, (i - 128) * 12345)
 		AppendU32Be(dst, (i * 0x01010101) as U32)
-		AppendU64Le(dst, i as U64 << 33u64 | i as U64)
+		AppendU64Le(dst, ((i as U64) << 33u64) | (i as U64))
 		i += 1
 	}
 	var off: I64 = 0
@@ -667,7 +673,7 @@ fun TestPreallocatedVarintAndEndianBulkWrites(t: ^testing.Test) {
 		}
 		match ReadU64Le(dst, off) {
 			.Ok(v) => {
-				t.Equal(v, i as U64 << 33u64 | i as U64)
+				t.Equal(v, ((i as U64) << 33u64) | (i as U64))
 				off += 8
 			}
 			.Err(e) => t.Fail(e.ToString())
@@ -863,7 +869,11 @@ fun TestSimdFastPathBoundariesAndAllBytes(t: ^testing.Test) {
 	t.Equal(loweredAll.Len(), 256)
 	b = 0
 	for b < 256 {
-		let expected = if b >= b'A' as I64 && b <= b'Z' as I64 { (b + 32) as U8 } else { b as U8 }
+		let expected = if b >= b'A' as I64 && b <= b'Z' as I64 {
+			(b + 32) as U8
+		} else {
+			b as U8
+		}
 		t.Equal(loweredAll[b], expected)
 		b += 1
 	}
@@ -874,7 +884,11 @@ fun TestSimdFastPathBoundariesAndAllBytes(t: ^testing.Test) {
 	let lsBytes = loweredAllStr.Bytes()
 	b = 0
 	for b < 256 {
-		let expected = if b >= b'A' as I64 && b <= b'Z' as I64 { (b + 32) as U8 } else { b as U8 }
+		let expected = if b >= b'A' as I64 && b <= b'Z' as I64 {
+			(b + 32) as U8
+		} else {
+			b as U8
+		}
 		t.Equal(lsBytes[b], expected)
 		b += 1
 	}

@@ -11,14 +11,18 @@
 @NoGC
 pub fun ZigZagEncode32(v: I32) -> U32 {
 	let mask: U32 = if v < 0 as I32 { 0xFFFFFFFFu32 } else { 0u32 }
-	v as U32 << 1u32 ^ mask
+	((v as U32) << 1u32) ^ mask
 }
 
 /// ZigZag-decodes an unsigned 32-bit integer back into a signed 32-bit integer.
 @NoGC
 pub fun ZigZagDecode32(u: U32) -> I32 {
-	let mask: U32 = if u & 1u32 != 0u32 { 0xFFFFFFFFu32 } else { 0u32 }
-	(u >> 1u32 ^ mask) as I32
+	let mask: U32 = if (u & 1u32) != 0u32 {
+		0xFFFFFFFFu32
+	} else {
+		0u32
+	}
+	((u >> 1u32) ^ mask) as I32
 }
 
 /// ZigZag-encodes a signed 64-bit integer into an unsigned 64-bit integer.
@@ -28,12 +32,16 @@ pub fun ZigZagDecode32(u: U32) -> I32 {
 @NoGC
 pub fun ZigZagEncode64(v: I64) -> U64 {
 	let mask: U64 = if v < 0 { 0xFFFFFFFFFFFFFFFFu64 } else { 0u64 }
-	v as U64 << 1u64 ^ mask
+	((v as U64) << 1u64) ^ mask
 }
 
 /// ZigZag-decodes an unsigned 64-bit integer back into a signed 64-bit integer.
 @NoGC
 pub fun ZigZagDecode64(u: U64) -> I64 {
-	let mask: U64 = if u & 1u64 != 0u64 { 0xFFFFFFFFFFFFFFFFu64 } else { 0u64 }
-	(u >> 1u64 ^ mask) as I64
+	let mask: U64 = if (u & 1u64) != 0u64 {
+		0xFFFFFFFFFFFFFFFFu64
+	} else {
+		0u64
+	}
+	((u >> 1u64) ^ mask) as I64
 }

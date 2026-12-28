@@ -16,7 +16,7 @@ fun MakePatternBytes(size: I64) -> List[U8] {
 fun BenchEndianReadWrite1KB(b: ^testing.Bench) {
 	let buf = MakePatternBytes(1024)
 	b.SetBytes(1024)
-	b.Iter(() => {
+	b.Iter { =>
 		var acc: U64 = 0 as U64
 		var off: I64 = 0
 		for off < 1024 {
@@ -27,17 +27,17 @@ fun BenchEndianReadWrite1KB(b: ^testing.Bench) {
 			off += 8
 		}
 		b.Keep(acc)
-	})
+	}
 }
 
 @Bench
 fun BenchHexEncode1KB(b: ^testing.Bench) {
 	let data = MakePatternBytes(1024)
 	b.SetBytes(1024)
-	b.Iter(() => {
+	b.Iter { =>
 		let encoded = HexEncode(data)
 		b.Keep(encoded.Len())
-	})
+	}
 }
 
 @Bench
@@ -46,12 +46,12 @@ fun BenchHexDecode1KB(b: ^testing.Bench) {
 	let encoded = HexEncode(data)
 	let dst: List[U8] = []
 	b.SetBytes(1024)
-	b.Iter(() => {
+	b.Iter { =>
 		dst.Clear()
 		if let .Ok(n) = HexDecodeInto(encoded, dst) {
 			b.Keep(n)
 		}
-	})
+	}
 }
 
 @Bench
@@ -60,10 +60,10 @@ fun BenchFindBytes64KB(b: ^testing.Bench) {
 	let needle = FromStringBytes("NEEDLE_MARKER!")
 	_ = CopyInto(hay, 65000, needle)
 	b.SetBytes(65536)
-	b.Iter(() => {
+	b.Iter { =>
 		let pos = FindBytes(hay, needle)
 		b.Keep(pos)
-	})
+	}
 }
 
 @Bench
@@ -71,10 +71,10 @@ fun BenchAsciiEqualFold(b: ^testing.Bench) {
 	let a = "X-Forwarded-Proto-Custom-Header-Name-Value"
 	let c = "x-forwarded-proto-custom-header-name-value"
 	b.SetBytes(a.Len())
-	b.Iter(() => {
+	b.Iter { =>
 		let eq = AsciiEqualFold(a, c)
 		b.Keep(eq)
-	})
+	}
 }
 
 @Bench
@@ -82,11 +82,11 @@ fun BenchAppendList4KB(b: ^testing.Bench) {
 	let src = MakePatternBytes(4096)
 	let dst: List[U8] = []
 	b.SetBytes(4096)
-	b.Iter(() => {
+	b.Iter { =>
 		dst.Clear()
 		AppendList(dst, src)
 		b.Keep(dst.Len())
-	})
+	}
 }
 
 @Bench
@@ -94,10 +94,10 @@ fun BenchEqualBytes1KB(b: ^testing.Bench) {
 	let a = MakePatternBytes(1024)
 	let c = MakePatternBytes(1024)
 	b.SetBytes(1024)
-	b.Iter(() => {
+	b.Iter { =>
 		let eq = EqualBytes(a, c)
 		b.Keep(eq)
-	})
+	}
 }
 
 @Bench
@@ -105,10 +105,10 @@ fun BenchEqualBytes64KB(b: ^testing.Bench) {
 	let a = MakePatternBytes(65536)
 	let c = MakePatternBytes(65536)
 	b.SetBytes(65536)
-	b.Iter(() => {
+	b.Iter { =>
 		let eq = EqualBytes(a, c)
 		b.Keep(eq)
-	})
+	}
 }
 
 @Bench
@@ -121,10 +121,10 @@ fun BenchFindByte64KB(b: ^testing.Bench) {
 	}
 	data[65000] = b'Z'
 	b.SetBytes(65536)
-	b.Iter(() => {
+	b.Iter { =>
 		let idx = FindByte(data, b'Z')
 		b.Keep(idx)
-	})
+	}
 }
 
 @Bench
@@ -137,10 +137,10 @@ fun BenchAsciiLower1KB(b: ^testing.Bench) {
 	}
 	let s = String.FromBytes(raw)
 	b.SetBytes(1024)
-	b.Iter(() => {
+	b.Iter { =>
 		let out = AsciiLower(s)
 		b.Keep(out.Len())
-	})
+	}
 }
 
 @Bench
@@ -153,10 +153,10 @@ fun BenchAsciiLowerNoop1KB(b: ^testing.Bench) {
 	}
 	let s = String.FromBytes(raw)
 	b.SetBytes(1024)
-	b.Iter(() => {
+	b.Iter { =>
 		let out = AsciiLower(s)
 		b.Keep(out.Len())
-	})
+	}
 }
 
 @Bench
@@ -164,15 +164,19 @@ fun BenchAsciiLowerBytes1KB(b: ^testing.Bench) {
 	let raw: List[U8] = List[U8].WithCapacity(1024)
 	var i: I64 = 0
 	for i < 1024 {
-		let c = if i % 3 == 0 { b'A' as I64 + i % 26 } else { b'a' as I64 + i % 26 }
+		let c = if i % 3 == 0 {
+			b'A' as I64 + i % 26
+		} else {
+			b'a' as I64 + i % 26
+		}
 		raw.Push(c as U8)
 		i += 1
 	}
 	b.SetBytes(1024)
-	b.Iter(() => {
+	b.Iter { =>
 		let out = AsciiLowerBytes(raw)
 		b.Keep(out.Len())
-	})
+	}
 }
 
 @Bench
@@ -189,10 +193,10 @@ fun BenchAsciiEqualFold1KB(b: ^testing.Bench) {
 	let a = String.FromBytes(rawA)
 	let c = String.FromBytes(rawB)
 	b.SetBytes(1024)
-	b.Iter(() => {
+	b.Iter { =>
 		let eq = AsciiEqualFold(a, c)
 		b.Keep(eq)
-	})
+	}
 }
 
 @Bench
@@ -200,11 +204,11 @@ fun BenchVarintEncodeDecode256(b: ^testing.Bench) {
 	let vals: List[U64] = List[U64].WithCapacity(256)
 	var i: I64 = 0
 	for i < 256 {
-		vals.Push((i * 0x0101010101 as I64) as U64 ^ 0xA5A5A5A5A5A5A5A5u64)
+		vals.Push(((i * 0x0101010101 as I64) as U64) ^ 0xA5A5A5A5A5A5A5A5u64)
 		i += 1
 	}
 	let wire: List[U8] = List[U8].WithCapacity(2048)
-	b.Iter(() => {
+	b.Iter { =>
 		wire.Clear()
 		var k: I64 = 0
 		for k < 256 {
@@ -225,5 +229,5 @@ fun BenchVarintEncodeDecode256(b: ^testing.Bench) {
 			k += 1
 		}
 		b.Keep(off)
-	})
+	}
 }
