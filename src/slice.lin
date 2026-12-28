@@ -7,8 +7,8 @@
 @file:When(BuildTarget.HAS_GC)
 
 import core.bits
+import core.mem
 import core.simd
-import std.bytes
 
 /// Appends all bytes from a read-only `Slice[U8]` to `dst`.
 pub fun AppendSlice(dst: List[U8], src: Slice[U8]) {
@@ -182,13 +182,49 @@ pub fun FindBytesFrom(haystack: List[U8], needle: List[U8], start: I64) -> I64 {
 		}
 		return -1
 	}
-	if from > hLen - nLen {
+	if hLen - from < nLen {
 		return -1
 	}
-	match haystack.AsSlice()[from..hLen].IndexOf(needle.AsSlice()) {
-		.Some(idx) => from + idx
-		.None => -1
+	if nLen == 1 {
+		return FindByteSlice(haystack.AsSlice(), needle[0], from)
 	}
+	let hSlice = haystack.AsSlice()
+	let nSlice = needle.AsSlice()
+	let idx = FindBytesSlice(hSlice[from..hLen], nSlice)
+	if idx < 0 {
+		return -1
+	}
+	from + idx
+}
+
+@NoGC
+fun FindByteSlice(haystack: Slice[U8], target: U8, from: I64) -> I64 {
+	let n = haystack.Len()
+	if from >= n {
+		return -1
+	}
+	var i = from
+	let tv = simd.U8x16.Splat(target)
+	fixed (haystack) {
+		// SAFETY: haystack is pinned; n - i >= 16 guarantees 16 readable bytes at ph + i.
+		unsafe {
+			let ph = haystack.AsPtr()
+			for n - i >= 16 {
+				let m = simd.U8x16.Load(ph + i).EqMask(tv)
+				if m != 0u32 {
+					return i + bits.TrailingZeros32(m)
+				}
+				i += 16
+			}
+			for i < n {
+				if ph[i] == target {
+					return i
+				}
+				i += 1
+			}
+		}
+	}
+	-1
 }
 
 /// Returns the first index of `needle` in `haystack`, or `-1` if not found.
@@ -197,11 +233,54 @@ pub fun FindBytes(haystack: List[U8], needle: List[U8]) -> I64 {
 }
 
 /// Returns the first index of `needle` in `haystack` for read-only `Slice[U8]` inputs.
+@NoGC
 pub fun FindBytesSlice(haystack: Slice[U8], needle: Slice[U8]) -> I64 {
-	match haystack.IndexOf(needle) {
-		.Some(idx) => idx
-		.None => -1
+	let hLen = haystack.Len()
+	let nLen = needle.Len()
+	if nLen == 0 {
+		return 0
 	}
+	if hLen < nLen {
+		return -1
+	}
+	if nLen == 1 {
+		return FindByteSlice(haystack, needle[0], 0)
+	}
+	let first = needle[0]
+	let last = needle[nLen - 1]
+	let lastOff = nLen - 1
+	let maxStart = hLen - nLen
+	let fv = simd.U8x16.Splat(first)
+	let lv = simd.U8x16.Splat(last)
+	var i: I64 = 0
+	fixed (haystack, needle) {
+		// SAFETY: haystack and needle are pinned; maxStart - i >= 16 ensures both
+		// ph + i (+16) and ph + i + lastOff (+16 <= hLen) stay within haystack bounds.
+		unsafe {
+			let ph = haystack.AsPtr()
+			let pn = needle.AsPtr()
+			for maxStart - i >= 15 {
+				var m = simd.U8x16.Load(ph + i).EqMask(fv) & simd.U8x16.Load(ph + i + lastOff).EqMask(lv)
+				for m != 0u32 {
+					let off = bits.TrailingZeros32(m)
+					if nLen <= 2 || mem.Equal(ph + i + off + 1, pn + 1, nLen - 2) {
+						return i + off
+					}
+					m = m & m - 1u32
+				}
+				i += 16
+			}
+			for i <= maxStart {
+				if ph[i] == first && ph[i + lastOff] == last {
+					if nLen <= 2 || mem.Equal(ph + i + 1, pn + 1, nLen - 2) {
+						return i
+					}
+				}
+				i += 1
+			}
+		}
+	}
+	-1
 }
 
 /// Converts a `List[U8]` into a `String` containing the exact raw bytes.
