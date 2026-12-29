@@ -942,3 +942,231 @@ fun TestSimdFastPathBoundariesAndAllBytes(t: ^testing.Test) {
 		}
 	}
 }
+
+@Test
+fun TestOverlappingCopyIntoAndIndexByteSimdBoundaries(t: ^testing.Test) {
+	// Overlapping self-slice copy (forward shift and backward shift) must not corrupt data.
+	let fwd = FromStringBytes("abcdef")
+	match CopyIntoSlice(fwd, 2, fwd.AsSlice()[0..4]) {
+		.Ok(n) => t.Equal(n, 4)
+		.Err(e) => t.Fail(e.ToString())
+	}
+	t.Equal(ToStringBytes(fwd), "ababcd")
+
+	let bwd = FromStringBytes("abcdef")
+	match CopyIntoSlice(bwd, 0, bwd.AsSlice()[2..6]) {
+		.Ok(n) => t.Equal(n, 4)
+		.Err(e) => t.Fail(e.ToString())
+	}
+	t.Equal(ToStringBytes(bwd), "cdefef")
+
+	let same = FromStringBytes("abcdef")
+	match CopyInto(same, 0, same) {
+		.Ok(n) => t.Equal(n, 6)
+		.Err(e) => t.Fail(e.ToString())
+	}
+	t.Equal(ToStringBytes(same), "abcdef")
+
+	// Zero-length copy at end boundary succeeds, past-end rejects without overflow.
+	match CopyIntoSlice(same, 6, b"") {
+		.Ok(n) => t.Equal(n, 0)
+		.Err(e) => t.Fail(e.ToString())
+	}
+	match CopyIntoSlice(same, 7, b"") {
+		.Ok(_) => t.Fail("copy past end must reject")
+		.Err(e) => AssertOutOfBounds(t, e, "bytes: copy destination out of bounds")
+	}
+	match CopyIntoSlice(same, 9223372036854775807, b"") {
+		.Ok(_) => t.Fail("huge offset copy must reject")
+		.Err(e) => AssertOutOfBounds(t, e, "bytes: copy destination out of bounds")
+	}
+
+	// SIMD IndexByte / IndexByteFrom / FindBytesSlice across exact boundary lengths AND unaligned offsets.
+	let lengths: List[I64] = [0, 1, 15, 16, 17, 31, 32, 33, 64, 65]
+	let offsets: List[I64] = [0, 1, 2, 3, 7, 15, 16, 17]
+	for off in offsets {
+		for n in lengths {
+			let backing = List[U8].WithCapacity(off + n + 8)
+			var k: I64 = 0
+			for k < off {
+				backing.Push(b'Q')
+				k += 1
+			}
+			k = 0
+			for k < n {
+				backing.Push(b'x')
+				k += 1
+			}
+			k = 0
+			for k < 8 {
+				backing.Push(b'Q')
+				k += 1
+			}
+			let view = backing.AsSlice()[off..off + n]
+			t.Equal(IndexByte(view, b'Q'), -1)
+			t.Equal(IndexByteFrom(view, b'Q', -5), -1)
+			t.Equal(IndexByteFrom(view, b'x', n), -1)
+			if n > 0 {
+				t.Equal(IndexByte(view, b'x'), 0)
+				t.Equal(IndexByteFrom(view, b'x', n - 1), n - 1)
+			}
+			var pos: I64 = 0
+			for pos < n {
+				backing[off + pos] = b'Q'
+				let v2 = backing.AsSlice()[off..off + n]
+				t.Equal(IndexByte(v2, b'Q'), pos)
+				t.Equal(IndexByteFrom(v2, b'Q', pos), pos)
+				t.Equal(IndexByteFrom(v2, b'Q', pos + 1), -1)
+				if pos + 2 <= n {
+					backing[off + pos + 1] = b'R'
+					let v3 = backing.AsSlice()[off..off + n]
+					t.Equal(FindBytesSlice(v3, b"QR"), pos)
+					backing[off + pos + 1] = b'x'
+				}
+				backing[off + pos] = b'x'
+				pos += 1
+			}
+		}
+	}
+}
+
+@Test
+fun TestHexExhaustiveInvalidBytesAndVarintOverlong(t: ^testing.Test) {
+	// Every non-hex byte 0..255 must be rejected in both high and low nibble slots.
+	var b: I64 = 0
+	for b < 256 {
+		let isHex = (b >= b'0' as I64 && b <= b'9' as I64) || (b >= b'a' as I64 && b <= b'f' as I64) ||
+			(b >= b'A' as I64 && b <= b'F' as I64)
+		let hiBuf: List[U8] = [b as U8, b'0']
+		let loBuf: List[U8] = [b'0', b as U8]
+		let hiStr = String.FromBytes(hiBuf)
+		let loStr = String.FromBytes(loBuf)
+		if isHex {
+			match HexDecode(hiStr) {
+				.Ok(dec) => t.Equal(dec.Len(), 1)
+				.Err(e) => t.Fail(e.ToString())
+			}
+			match HexDecode(loStr) {
+				.Ok(dec) => t.Equal(dec.Len(), 1)
+				.Err(e) => t.Fail(e.ToString())
+			}
+		} else {
+			let dst: List[U8] = [0xAAu8]
+			match HexDecodeInto(hiStr, dst) {
+				.Ok(_) => t.Fail("expected invalid hex for high nibble byte " + b.ToString())
+				.Err(e) => {
+					t.Equal(e.kind.ToString(), "invalid hex")
+					t.Equal(dst.Len(), 1)
+				}
+			}
+			match HexDecodeInto(loStr, dst) {
+				.Ok(_) => t.Fail("expected invalid hex for low nibble byte " + b.ToString())
+				.Err(e) => {
+					t.Equal(e.kind.ToString(), "invalid hex")
+					t.Equal(dst.Len(), 1)
+				}
+			}
+		}
+		b += 1
+	}
+
+	// Reject >10-byte varints (11, 12, 16 continuation bytes) for both U64 and SLEB128.
+	for badLen in [11, 12, 16] {
+		let over: List[U8] = []
+		var i: I64 = 0
+		for i < badLen - 1 {
+			over.Push(0x80u8)
+			i += 1
+		}
+		over.Push(0x00u8)
+		match ReadUvarint64(over, 0) {
+			.Ok(_) => t.Fail("expected >10-byte U64 varint to fail")
+			.Err(e) => t.Equal(e.kind.ToString(), "invalid length")
+		}
+		match ReadSleb128(over, 0) {
+			.Ok(_) => t.Fail("expected >10-byte SLEB128 to fail")
+			.Err(e) => t.Equal(e.kind.ToString(), "invalid length")
+		}
+	}
+}
+
+@When(BuildTarget.HAS_THREADS)
+@Test
+fun TestConcurrentReadOnlyOperationsRace(t: ^testing.Test) {
+	let payload = FromStringBytes("0123456789abcdef_NEEDLE_0123456789abcdef_end")
+	let hexPayload = HexEncode(payload)
+	let varintBuf: List[U8] = []
+	AppendUvarint64(varintBuf, 0xFFFFFFFFFFFFFFFFu64)
+	AppendVarint64(varintBuf, -9223372036854775807 - 1)
+	AppendU64Be(varintBuf, 0x0123456789ABCDEFu64)
+
+	let workers = 8
+	let done = Channel[Bool].New(workers)
+	var w = 0
+	for w < workers {
+		let p = payload
+		let hp = hexPayload
+		let vb = varintBuf
+		let ch = done
+		_ = spawn {
+			var iter = 0
+			var ok = true
+			for iter < 128 {
+				if IndexByte(p.AsSlice(), b'N') != 17 {
+					ok = false
+				}
+				if FindBytesSlice(p.AsSlice()[1..p.Len()], b"NEEDLE") != 16 {
+					ok = false
+				}
+				if !IsValidUtf8(p) {
+					ok = false
+				}
+				match HexDecode(hp) {
+					.Ok(dec) => if !EqualBytes(dec, p) {
+						ok = false
+					}
+					.Err(_) => {
+						ok = false
+					}
+				}
+				match ReadUvarint64Slice(vb.AsSlice(), 0) {
+					.Ok(d1) => {
+						if d1.value != 0xFFFFFFFFFFFFFFFFu64 {
+							ok = false
+						}
+						match ReadVarint64Slice(vb.AsSlice(), d1.next) {
+							.Ok(d2) => {
+								if d2.value != -9223372036854775807 - 1 {
+									ok = false
+								}
+								match ReadU64BeSlice(vb.AsSlice(), d2.next) {
+									.Ok(v3) => if v3 != 0x0123456789ABCDEFu64 {
+										ok = false
+									}
+									.Err(_) => {
+										ok = false
+									}
+								}
+							}
+							.Err(_) => {
+								ok = false
+							}
+						}
+					}
+					.Err(_) => {
+						ok = false
+					}
+				}
+				iter += 1
+			}
+			_ = ch <- ok
+		}
+		w += 1
+	}
+
+	var i = 0
+	for i < workers {
+		t.Assert(<-done ?? false, "concurrent worker observed data corruption or mismatch")
+		i += 1
+	}
+}

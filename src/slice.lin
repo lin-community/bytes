@@ -56,13 +56,18 @@ pub fun AppendString(dst: List[U8], s: String) {
 @NoGC
 pub fun CopyInto(dst: List[U8], dstOffset: I64, src: List[U8]) -> I64 ! BytesError {
 	let n = src.Len()
-	if dstOffset < 0 || n > dst.Len() - dstOffset {
+	if dstOffset < 0 || dstOffset > dst.Len() || n > dst.Len() - dstOffset {
 		return .Err(BytesError.OutOfBounds("bytes: copy destination out of bounds"))
 	}
-	var i: I64 = 0
-	for i < n {
-		dst[dstOffset + i] = src[i]
-		i += 1
+	if n == 0 {
+		return .Ok(0)
+	}
+	fixed (dst, src) {
+		// SAFETY: dst and src are pinned via fixed; bounds verified [dstOffset, dstOffset + n) <= dst.Len() and n == src.Len().
+		// mem.Move safely handles overlapping source/destination buffers.
+		unsafe {
+			mem.Move(dst.AsPtr() + dstOffset, src.AsPtr(), n)
+		}
 	}
 	.Ok(n)
 }
@@ -71,13 +76,18 @@ pub fun CopyInto(dst: List[U8], dstOffset: I64, src: List[U8]) -> I64 ! BytesErr
 @NoGC
 pub fun CopyIntoSlice(dst: List[U8], dstOffset: I64, src: Slice[U8]) -> I64 ! BytesError {
 	let n = src.Len()
-	if dstOffset < 0 || n > dst.Len() - dstOffset {
+	if dstOffset < 0 || dstOffset > dst.Len() || n > dst.Len() - dstOffset {
 		return .Err(BytesError.OutOfBounds("bytes: copy destination out of bounds"))
 	}
-	var i: I64 = 0
-	for i < n {
-		dst[dstOffset + i] = src[i]
-		i += 1
+	if n == 0 {
+		return .Ok(0)
+	}
+	fixed (dst, src) {
+		// SAFETY: dst and src are pinned via fixed; bounds verified [dstOffset, dstOffset + n) <= dst.Len() and n == src.Len().
+		// mem.Move safely handles overlapping self-slice copies (e.g. dst[0..4] into dst at offset 2).
+		unsafe {
+			mem.Move(dst.AsPtr() + dstOffset, src.AsPtr(), n)
+		}
 	}
 	.Ok(n)
 }
@@ -197,13 +207,26 @@ pub fun FindBytesFrom(haystack: List[U8], needle: List[U8], start: I64) -> I64 {
 	from + idx
 }
 
+/// Returns the first index of `target` in read-only `Slice[U8]` `data`, or `-1` if not present.
+@NoGC
+pub fun IndexByte(data: Slice[U8], target: U8) -> I64 {
+	FindByteSlice(data, target, 0)
+}
+
+/// Returns the first index >= `start` (clamped to `0`) where `target` occurs in `data`, or `-1` if not present.
+@NoGC
+pub fun IndexByteFrom(data: Slice[U8], target: U8, start: I64) -> I64 {
+	let from = if start < 0 { 0 } else { start }
+	FindByteSlice(data, target, from)
+}
+
 @NoGC
 fun FindByteSlice(haystack: Slice[U8], target: U8, from: I64) -> I64 {
 	let n = haystack.Len()
-	if from >= n {
+	var i = if from < 0 { 0 } else { from }
+	if i >= n {
 		return -1
 	}
-	var i = from
 	let tv = simd.U8x16.Splat(target)
 	fixed (haystack) {
 		// SAFETY: haystack is pinned; n - i >= 16 guarantees 16 readable bytes at ph + i.
@@ -254,8 +277,8 @@ pub fun FindBytesSlice(haystack: Slice[U8], needle: Slice[U8]) -> I64 {
 	let lv = simd.U8x16.Splat(last)
 	var i: I64 = 0
 	fixed (haystack, needle) {
-		// SAFETY: haystack and needle are pinned; maxStart - i >= 16 ensures both
-		// ph + i (+16) and ph + i + lastOff (+16 <= hLen) stay within haystack bounds.
+		// SAFETY: haystack and needle are pinned; maxStart - i >= 15 ensures both
+		// ph + i (+16 <= hLen) and ph + i + lastOff (+16 <= hLen) stay within haystack bounds.
 		unsafe {
 			let ph = haystack.AsPtr()
 			let pn = needle.AsPtr()

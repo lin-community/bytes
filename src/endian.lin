@@ -16,7 +16,7 @@ const U64_WIDTH: I64 = 8
 
 @NoGC
 fun CheckWriteBounds(bufLen: I64, offset: I64, width: I64) -> Unit ! BytesError {
-	if offset < 0 || width > bufLen - offset {
+	if offset < 0 || offset > bufLen || width > bufLen - offset {
 		return .Err(BytesError.OutOfBounds("bytes: write out of bounds"))
 	}
 	.Ok(.())
