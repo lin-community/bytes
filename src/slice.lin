@@ -103,26 +103,37 @@ pub fun EqualBytes(a: List[U8], b: List[U8]) -> Bool {
 		return a.AsSlice() == b.AsSlice()
 	}
 	var i: I64 = 0
+	let zero = simd.U8x16.Splat(0u8)
 	fixed (a, b) {
-		// SAFETY: a and b are pinned via fixed; i + 16 <= n == a.Len() == b.Len() for every Load.
+		// SAFETY: a and b are pinned via fixed; i + 64 <= n and i + 16 <= n guarantee all Load ranges are in bounds.
 		unsafe {
 			let pa = a.AsPtr()
 			let pb = b.AsPtr()
+			for i + 64 <= n {
+				let d0 = simd.U8x16.Load(pa + i) ^ simd.U8x16.Load(pb + i)
+				let d1 = simd.U8x16.Load(pa + i + 16) ^ simd.U8x16.Load(pb + i + 16)
+				let d2 = simd.U8x16.Load(pa + i + 32) ^ simd.U8x16.Load(pb + i + 32)
+				let d3 = simd.U8x16.Load(pa + i + 48) ^ simd.U8x16.Load(pb + i + 48)
+				if (d0 | d1 | (d2 | d3)).EqMask(zero) != 0xFFFFu32 {
+					return false
+				}
+				i += 64
+			}
 			for i + 16 <= n {
 				let va = simd.U8x16.Load(pa + i)
 				let vb = simd.U8x16.Load(pb + i)
-				if va.EqMask(vb) != 0xFFFF as U32 {
+				if va.EqMask(vb) != 0xFFFFu32 {
 					return false
 				}
 				i += 16
 			}
+			for i < n {
+				if pa[i] != pb[i] {
+					return false
+				}
+				i += 1
+			}
 		}
-	}
-	for i < n {
-		if a[i] != b[i] {
-			return false
-		}
-		i += 1
 	}
 	true
 }
@@ -150,33 +161,9 @@ pub fun HasSuffixBytes(data: List[U8], suffix: List[U8]) -> Bool {
 
 /// Returns the first index of `target` in `data`, or `-1` if not present.
 @NoGC
+@Inline
 pub fun FindByte(data: List[U8], target: U8) -> I64 {
-	let n = data.Len()
-	var i: I64 = 0
-	if n >= 16 {
-		let needle = simd.U8x16.Splat(target)
-		fixed (data) {
-			// SAFETY: data is pinned via fixed; i + 16 <= n == data.Len() for every Load.
-			unsafe {
-				let ptr = data.AsPtr()
-				for i + 16 <= n {
-					let v = simd.U8x16.Load(ptr + i)
-					let mask = v.EqMask(needle)
-					if mask != 0 as U32 {
-						return i + bits.TrailingZeros32(mask)
-					}
-					i += 16
-				}
-			}
-		}
-	}
-	for i < n {
-		if data[i] == target {
-			return i
-		}
-		i += 1
-	}
-	-1
+	FindByteSlice(data.AsSlice(), target, 0)
 }
 
 /// Returns the first index >= `start` where `needle` occurs in `haystack`, or `-1` if not found.
@@ -228,10 +215,34 @@ fun FindByteSlice(haystack: Slice[U8], target: U8, from: I64) -> I64 {
 		return -1
 	}
 	let tv = simd.U8x16.Splat(target)
+	let zero = simd.U8x16.Splat(0u8)
 	fixed (haystack) {
-		// SAFETY: haystack is pinned; n - i >= 16 guarantees 16 readable bytes at ph + i.
+		// SAFETY: haystack is pinned; n - i >= 64 (or >= 16) guarantees all SIMD Load calls stay within [0, n).
 		unsafe {
 			let ph = haystack.AsPtr()
+			for n - i >= 64 {
+				let d0 = simd.U8x16.Load(ph + i) ^ tv
+				let d1 = simd.U8x16.Load(ph + i + 16) ^ tv
+				let d2 = simd.U8x16.Load(ph + i + 32) ^ tv
+				let d3 = simd.U8x16.Load(ph + i + 48) ^ tv
+				if d0.Min(d1).Min(d2.Min(d3)).EqMask(zero) != 0u32 {
+					let m0 = d0.EqMask(zero)
+					if m0 != 0u32 {
+						return i + bits.TrailingZeros32(m0)
+					}
+					let m1 = d1.EqMask(zero)
+					if m1 != 0u32 {
+						return i + 16 + bits.TrailingZeros32(m1)
+					}
+					let m2 = d2.EqMask(zero)
+					if m2 != 0u32 {
+						return i + 32 + bits.TrailingZeros32(m2)
+					}
+					let m3 = d3.EqMask(zero)
+					return i + 48 + bits.TrailingZeros32(m3)
+				}
+				i += 64
+			}
 			for n - i >= 16 {
 				let m = simd.U8x16.Load(ph + i).EqMask(tv)
 				if m != 0u32 {
@@ -275,15 +286,58 @@ pub fun FindBytesSlice(haystack: Slice[U8], needle: Slice[U8]) -> I64 {
 	let maxStart = hLen - nLen
 	let fv = simd.U8x16.Splat(first)
 	let lv = simd.U8x16.Splat(last)
+	let zero = simd.U8x16.Splat(0u8)
 	var i: I64 = 0
 	fixed (haystack, needle) {
-		// SAFETY: haystack and needle are pinned; maxStart - i >= 15 ensures both
-		// ph + i (+16 <= hLen) and ph + i + lastOff (+16 <= hLen) stay within haystack bounds.
+		// SAFETY: haystack and needle are pinned; maxStart - i >= 63 (or >= 15) ensures both
+		// ph + i (+64/16 <= hLen) and ph + i + lastOff (+64/16 <= hLen) stay within haystack bounds.
 		unsafe {
 			let ph = haystack.AsPtr()
 			let pn = needle.AsPtr()
+			for maxStart - i >= 63 {
+				let d0 = (simd.U8x16.Load(ph + i) ^ fv) | (simd.U8x16.Load(ph + i + lastOff) ^ lv)
+				let d1 = (simd.U8x16.Load(ph + i + 16) ^ fv) | (simd.U8x16.Load(ph + i + 16 + lastOff) ^ lv)
+				let d2 = (simd.U8x16.Load(ph + i + 32) ^ fv) | (simd.U8x16.Load(ph + i + 32 + lastOff) ^ lv)
+				let d3 = (simd.U8x16.Load(ph + i + 48) ^ fv) | (simd.U8x16.Load(ph + i + 48 + lastOff) ^ lv)
+				if d0.Min(d1).Min(d2.Min(d3)).EqMask(zero) != 0u32 {
+					var m0 = d0.EqMask(zero)
+					for m0 != 0u32 {
+						let off = bits.TrailingZeros32(m0)
+						if nLen <= 2 || mem.Equal(ph + i + off + 1, pn + 1, nLen - 2) {
+							return i + off
+						}
+						m0 = m0 & m0 - 1u32
+					}
+					var m1 = d1.EqMask(zero)
+					for m1 != 0u32 {
+						let off = bits.TrailingZeros32(m1)
+						if nLen <= 2 || mem.Equal(ph + i + 16 + off + 1, pn + 1, nLen - 2) {
+							return i + 16 + off
+						}
+						m1 = m1 & m1 - 1u32
+					}
+					var m2 = d2.EqMask(zero)
+					for m2 != 0u32 {
+						let off = bits.TrailingZeros32(m2)
+						if nLen <= 2 || mem.Equal(ph + i + 32 + off + 1, pn + 1, nLen - 2) {
+							return i + 32 + off
+						}
+						m2 = m2 & m2 - 1u32
+					}
+					var m3 = d3.EqMask(zero)
+					for m3 != 0u32 {
+						let off = bits.TrailingZeros32(m3)
+						if nLen <= 2 || mem.Equal(ph + i + 48 + off + 1, pn + 1, nLen - 2) {
+							return i + 48 + off
+						}
+						m3 = m3 & m3 - 1u32
+					}
+				}
+				i += 64
+			}
 			for maxStart - i >= 15 {
-				var m = simd.U8x16.Load(ph + i).EqMask(fv) & simd.U8x16.Load(ph + i + lastOff).EqMask(lv)
+				let d = (simd.U8x16.Load(ph + i) ^ fv) | (simd.U8x16.Load(ph + i + lastOff) ^ lv)
+				var m = d.EqMask(zero)
 				for m != 0u32 {
 					let off = bits.TrailingZeros32(m)
 					if nLen <= 2 || mem.Equal(ph + i + off + 1, pn + 1, nLen - 2) {

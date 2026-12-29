@@ -36,20 +36,49 @@ pub fun AsciiLower(s: String) -> String {
 	var i: I64 = 0
 	if n >= 16 {
 		let baseA = simd.U8x16.Splat(b'A')
-		let maxOff = simd.U8x16.Splat(25 as U8)
+		let maxOff = simd.U8x16.Splat(25u8)
 		fixed (srcBytes) {
-			// SAFETY: srcBytes is pinned via fixed; i + 16 <= n == srcBytes.Len() for every Load.
+			// SAFETY: srcBytes is pinned via fixed; i + 64 <= n and i + 16 <= n guarantee all Loads are in bounds.
 			unsafe {
 				let ptr = srcBytes.AsPtr()
-				for i + 16 <= n {
-					let v = simd.U8x16.Load(ptr + i)
-					let shifted = v - baseA
-					let mask = shifted.Min(maxOff).EqMask(shifted)
-					if mask != 0 as U32 {
-						firstUpper = i + bits.TrailingZeros32(mask)
+				for i + 64 <= n {
+					let s0 = simd.U8x16.Load(ptr + i) - baseA
+					let s1 = simd.U8x16.Load(ptr + i + 16) - baseA
+					let s2 = simd.U8x16.Load(ptr + i + 32) - baseA
+					let s3 = simd.U8x16.Load(ptr + i + 48) - baseA
+					let minAll = s0.Min(s1).Min(s2.Min(s3))
+					if minAll.Min(maxOff).EqMask(minAll) != 0u32 {
+						let m0 = s0.Min(maxOff).EqMask(s0)
+						if m0 != 0u32 {
+							firstUpper = i + bits.TrailingZeros32(m0)
+							break
+						}
+						let m1 = s1.Min(maxOff).EqMask(s1)
+						if m1 != 0u32 {
+							firstUpper = i + 16 + bits.TrailingZeros32(m1)
+							break
+						}
+						let m2 = s2.Min(maxOff).EqMask(s2)
+						if m2 != 0u32 {
+							firstUpper = i + 32 + bits.TrailingZeros32(m2)
+							break
+						}
+						let m3 = s3.Min(maxOff).EqMask(s3)
+						firstUpper = i + 48 + bits.TrailingZeros32(m3)
 						break
 					}
-					i += 16
+					i += 64
+				}
+				if firstUpper < 0 {
+					for i + 16 <= n {
+						let shifted = simd.U8x16.Load(ptr + i) - baseA
+						let mask = shifted.Min(maxOff).EqMask(shifted)
+						if mask != 0u32 {
+							firstUpper = i + bits.TrailingZeros32(mask)
+							break
+						}
+						i += 16
+					}
 				}
 			}
 		}
@@ -75,18 +104,27 @@ pub fun AsciiLower(s: String) -> String {
 	i = firstUpper
 	if n - i >= 16 {
 		let baseA = simd.U8x16.Splat(b'A')
-		let limit = simd.U8x16.Splat(26 as U8)
+		let limit = simd.U8x16.Splat(26u8)
 		let bit20 = simd.U8x16.Splat(ASCII_CASE_DELTA)
 		fixed (srcBytes, out) {
 			// SAFETY: srcBytes and out are pinned; out has capacity n; loop writes [firstUpper, n) completely before SetLen(n).
 			unsafe {
 				let sp = srcBytes.AsPtr()
 				let dp = out.AsPtr()
+				for i + 64 <= n {
+					let v0 = simd.U8x16.Load(sp + i)
+					let v1 = simd.U8x16.Load(sp + i + 16)
+					let v2 = simd.U8x16.Load(sp + i + 32)
+					let v3 = simd.U8x16.Load(sp + i + 48)
+					(v0 | ((v0 - baseA).Min(limit) - limit & bit20)).Store(dp + i)
+					(v1 | ((v1 - baseA).Min(limit) - limit & bit20)).Store(dp + i + 16)
+					(v2 | ((v2 - baseA).Min(limit) - limit & bit20)).Store(dp + i + 32)
+					(v3 | ((v3 - baseA).Min(limit) - limit & bit20)).Store(dp + i + 48)
+					i += 64
+				}
 				for i + 16 <= n {
 					let v = simd.U8x16.Load(sp + i)
-					let shifted = v - baseA
-					let delta = shifted.Min(limit) - limit & bit20
-					(v | delta).Store(dp + i)
+					(v | ((v - baseA).Min(limit) - limit & bit20)).Store(dp + i)
 					i += 16
 				}
 				for i < n {
@@ -110,15 +148,70 @@ pub fun AsciiLower(s: String) -> String {
 /// Fast-paths and returns `s` directly without allocation when no ASCII lowercase bytes exist.
 pub fun AsciiUpper(s: String) -> String {
 	let n = s.Len()
+	if n == 0 {
+		return s
+	}
+	let srcBytes = s.Bytes()
 	var firstLower: I64 = -1
 	var i: I64 = 0
-	for i < n {
-		let b = s.ByteAt(i)
-		if b >= b'a' && b <= b'z' {
-			firstLower = i
-			break
+	if n >= 16 {
+		let baseLow = simd.U8x16.Splat(b'a')
+		let maxOff = simd.U8x16.Splat(25u8)
+		fixed (srcBytes) {
+			// SAFETY: srcBytes is pinned via fixed; i + 64 <= n and i + 16 <= n guarantee all Loads are in bounds.
+			unsafe {
+				let ptr = srcBytes.AsPtr()
+				for i + 64 <= n {
+					let s0 = simd.U8x16.Load(ptr + i) - baseLow
+					let s1 = simd.U8x16.Load(ptr + i + 16) - baseLow
+					let s2 = simd.U8x16.Load(ptr + i + 32) - baseLow
+					let s3 = simd.U8x16.Load(ptr + i + 48) - baseLow
+					let minAll = s0.Min(s1).Min(s2.Min(s3))
+					if minAll.Min(maxOff).EqMask(minAll) != 0u32 {
+						let m0 = s0.Min(maxOff).EqMask(s0)
+						if m0 != 0u32 {
+							firstLower = i + bits.TrailingZeros32(m0)
+							break
+						}
+						let m1 = s1.Min(maxOff).EqMask(s1)
+						if m1 != 0u32 {
+							firstLower = i + 16 + bits.TrailingZeros32(m1)
+							break
+						}
+						let m2 = s2.Min(maxOff).EqMask(s2)
+						if m2 != 0u32 {
+							firstLower = i + 32 + bits.TrailingZeros32(m2)
+							break
+						}
+						let m3 = s3.Min(maxOff).EqMask(s3)
+						firstLower = i + 48 + bits.TrailingZeros32(m3)
+						break
+					}
+					i += 64
+				}
+				if firstLower < 0 {
+					for i + 16 <= n {
+						let shifted = simd.U8x16.Load(ptr + i) - baseLow
+						let mask = shifted.Min(maxOff).EqMask(shifted)
+						if mask != 0u32 {
+							firstLower = i + bits.TrailingZeros32(mask)
+							break
+						}
+						i += 16
+					}
+				}
+			}
 		}
-		i += 1
+	}
+	if firstLower < 0 {
+		for i < n {
+			let b = srcBytes[i]
+			if b >= b'a' && b <= b'z' {
+				firstLower = i
+				break
+			}
+			i += 1
+		}
 	}
 	if firstLower < 0 {
 		return s
@@ -126,51 +219,115 @@ pub fun AsciiUpper(s: String) -> String {
 
 	let out: List[U8] = List[U8].WithCapacity(n)
 	if firstLower > 0 {
-		let srcBytes = s.Bytes()
 		out.AppendSlice(srcBytes[0..firstLower])
 	}
 	i = firstLower
-	for i < n {
-		out.Push(FoldUpperByte(s.ByteAt(i)))
-		i += 1
+	if n - i >= 16 {
+		let baseLow = simd.U8x16.Splat(b'a')
+		let limit = simd.U8x16.Splat(26u8)
+		let bit20 = simd.U8x16.Splat(ASCII_CASE_DELTA)
+		fixed (srcBytes, out) {
+			// SAFETY: srcBytes and out are pinned; out has capacity n; loop writes [firstLower, n) completely before SetLen(n).
+			unsafe {
+				let sp = srcBytes.AsPtr()
+				let dp = out.AsPtr()
+				for i + 64 <= n {
+					let v0 = simd.U8x16.Load(sp + i)
+					let v1 = simd.U8x16.Load(sp + i + 16)
+					let v2 = simd.U8x16.Load(sp + i + 32)
+					let v3 = simd.U8x16.Load(sp + i + 48)
+					(v0 ^ ((v0 - baseLow).Min(limit) - limit & bit20)).Store(dp + i)
+					(v1 ^ ((v1 - baseLow).Min(limit) - limit & bit20)).Store(dp + i + 16)
+					(v2 ^ ((v2 - baseLow).Min(limit) - limit & bit20)).Store(dp + i + 32)
+					(v3 ^ ((v3 - baseLow).Min(limit) - limit & bit20)).Store(dp + i + 48)
+					i += 64
+				}
+				for i + 16 <= n {
+					let v = simd.U8x16.Load(sp + i)
+					(v ^ ((v - baseLow).Min(limit) - limit & bit20)).Store(dp + i)
+					i += 16
+				}
+				for i < n {
+					dp[i] = FoldUpperByte(sp[i])
+					i += 1
+				}
+				out.SetLen(n)
+			}
+		}
+	} else {
+		for i < n {
+			out.Push(FoldUpperByte(srcBytes[i]))
+			i += 1
+		}
 	}
 	String.FromBytes(out)
 }
 
-/// Reports whether `a` and `b` are equal under ASCII case-folding (`A`..`Z` == `a`..`z`),
-/// performing zero heap allocations.
 @NoGC
-pub fun AsciiEqualFold(a: String, b: String) -> Bool {
-	let n = a.Len()
-	if n != b.Len() {
+fun AsciiEqualFoldSlice(sa: Slice[U8], sb: Slice[U8]) -> Bool {
+	let n = sa.Len()
+	if n != sb.Len() {
 		return false
 	}
-	let sa = a.Bytes()
-	let sb = b.Bytes()
 	var i: I64 = 0
 	if n >= 16 {
 		let baseA = simd.U8x16.Splat(b'A')
-		let limit = simd.U8x16.Splat(26 as U8)
+		let limit = simd.U8x16.Splat(26u8)
 		let bit20 = simd.U8x16.Splat(ASCII_CASE_DELTA)
+		let zero = simd.U8x16.Splat(0u8)
 		fixed (sa, sb) {
-			// SAFETY: sa and sb are pinned via fixed; i + 16 <= n == sa.Len() == sb.Len() for every Load.
+			// SAFETY: sa and sb are pinned via fixed; i + 64 <= n and i + 16 <= n guarantee all Loads are in bounds.
 			unsafe {
 				let pa = sa.AsPtr()
 				let pb = sb.AsPtr()
+				for i + 64 <= n {
+					let va0 = simd.U8x16.Load(pa + i)
+					let vb0 = simd.U8x16.Load(pb + i)
+					let fa0 = va0 | ((va0 - baseA).Min(limit) - limit & bit20)
+					let fb0 = vb0 | ((vb0 - baseA).Min(limit) - limit & bit20)
+
+					let va1 = simd.U8x16.Load(pa + i + 16)
+					let vb1 = simd.U8x16.Load(pb + i + 16)
+					let fa1 = va1 | ((va1 - baseA).Min(limit) - limit & bit20)
+					let fb1 = vb1 | ((vb1 - baseA).Min(limit) - limit & bit20)
+
+					let va2 = simd.U8x16.Load(pa + i + 32)
+					let vb2 = simd.U8x16.Load(pb + i + 32)
+					let fa2 = va2 | ((va2 - baseA).Min(limit) - limit & bit20)
+					let fb2 = vb2 | ((vb2 - baseA).Min(limit) - limit & bit20)
+
+					let va3 = simd.U8x16.Load(pa + i + 48)
+					let vb3 = simd.U8x16.Load(pb + i + 48)
+					let fa3 = va3 | ((va3 - baseA).Min(limit) - limit & bit20)
+					let fb3 = vb3 | ((vb3 - baseA).Min(limit) - limit & bit20)
+
+					let diff = (fa0 ^ fb0) | (fa1 ^ fb1) | ((fa2 ^ fb2) | (fa3 ^ fb3))
+					if diff.EqMask(zero) != 0xFFFFu32 {
+						return false
+					}
+					i += 64
+				}
 				for i + 16 <= n {
 					let va = simd.U8x16.Load(pa + i)
 					let vb = simd.U8x16.Load(pb + i)
-					if va.EqMask(vb) != 0xFFFF as U32 {
-						let fa = va | ((va - baseA).Min(limit) - limit & bit20)
-						let fb = vb | ((vb - baseA).Min(limit) - limit & bit20)
-						if fa.EqMask(fb) != 0xFFFF as U32 {
-							return false
-						}
+					let fa = va | ((va - baseA).Min(limit) - limit & bit20)
+					let fb = vb | ((vb - baseA).Min(limit) - limit & bit20)
+					if (fa ^ fb).EqMask(zero) != 0xFFFFu32 {
+						return false
 					}
 					i += 16
 				}
+				for i < n {
+					let ba = pa[i]
+					let bb = pb[i]
+					if ba != bb && FoldLowerByte(ba) != FoldLowerByte(bb) {
+						return false
+					}
+					i += 1
+				}
 			}
 		}
+		return true
 	}
 	for i < n {
 		let ba = sa[i]
@@ -183,6 +340,14 @@ pub fun AsciiEqualFold(a: String, b: String) -> Bool {
 	true
 }
 
+/// Reports whether `a` and `b` are equal under ASCII case-folding (`A`..`Z` == `a`..`z`),
+/// performing zero heap allocations.
+@NoGC
+@Inline
+pub fun AsciiEqualFold(a: String, b: String) -> Bool {
+	AsciiEqualFoldSlice(a.Bytes(), b.Bytes())
+}
+
 /// Returns a new `List[U8]` containing `data` with ASCII uppercase bytes converted to lowercase.
 pub fun AsciiLowerBytes(data: List[U8]) -> List[U8] {
 	let n = data.Len()
@@ -193,18 +358,27 @@ pub fun AsciiLowerBytes(data: List[U8]) -> List[U8] {
 	var i: I64 = 0
 	if n >= 16 {
 		let baseA = simd.U8x16.Splat(b'A')
-		let limit = simd.U8x16.Splat(26 as U8)
+		let limit = simd.U8x16.Splat(26u8)
 		let bit20 = simd.U8x16.Splat(ASCII_CASE_DELTA)
 		fixed (data, out) {
 			// SAFETY: data and out are pinned; out has capacity n; loop writes [0, n) completely before SetLen(n).
 			unsafe {
 				let sp = data.AsPtr()
 				let dp = out.AsPtr()
+				for i + 64 <= n {
+					let v0 = simd.U8x16.Load(sp + i)
+					let v1 = simd.U8x16.Load(sp + i + 16)
+					let v2 = simd.U8x16.Load(sp + i + 32)
+					let v3 = simd.U8x16.Load(sp + i + 48)
+					(v0 | ((v0 - baseA).Min(limit) - limit & bit20)).Store(dp + i)
+					(v1 | ((v1 - baseA).Min(limit) - limit & bit20)).Store(dp + i + 16)
+					(v2 | ((v2 - baseA).Min(limit) - limit & bit20)).Store(dp + i + 32)
+					(v3 | ((v3 - baseA).Min(limit) - limit & bit20)).Store(dp + i + 48)
+					i += 64
+				}
 				for i + 16 <= n {
 					let v = simd.U8x16.Load(sp + i)
-					let shifted = v - baseA
-					let delta = shifted.Min(limit) - limit & bit20
-					(v | delta).Store(dp + i)
+					(v | ((v - baseA).Min(limit) - limit & bit20)).Store(dp + i)
 					i += 16
 				}
 				for i < n {
@@ -225,19 +399,7 @@ pub fun AsciiLowerBytes(data: List[U8]) -> List[U8] {
 
 /// Reports whether byte lists `a` and `b` are equal under ASCII case-folding.
 @NoGC
+@Inline
 pub fun AsciiEqualFoldBytes(a: List[U8], b: List[U8]) -> Bool {
-	let n = a.Len()
-	if n != b.Len() {
-		return false
-	}
-	var i: I64 = 0
-	for i < n {
-		let ba = a[i]
-		let bb = b[i]
-		if ba != bb && FoldLowerByte(ba) != FoldLowerByte(bb) {
-			return false
-		}
-		i += 1
-	}
-	true
+	AsciiEqualFoldSlice(a.AsSlice(), b.AsSlice())
 }

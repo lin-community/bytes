@@ -13,8 +13,6 @@
 
 @file:When(BuildTarget.HAS_GC)
 
-import core.mem
-
 /// Maximum encoded length of a 32-bit LEB128 varint.
 pub const MAX_VARINT_LEN32: I64 = 5
 /// Maximum encoded length of a 64-bit LEB128 varint / SLEB128 I64.
@@ -66,13 +64,17 @@ pub fun UvarintLen32(v: U32) -> I64 {
 }
 
 /// Appends the shortest ULEB128 encoding of `v` to `dst`.
+@Inline
 pub fun AppendUvarint64(dst: List[U8], v: U64) {
-	// SAFETY: tmp[0..n] (1 <= n <= 10) is fully written before tmpSlice[0..n] is read.
-	var tmp: Array[U8, 10] = unsafe mem.Uninit[Array[U8, 10]]()
+	if v < 0x80u64 {
+		dst.Push(v as U8)
+		return
+	}
+	var tmp: Array[U8, 10] = Array.Zero()
 	var x = v
 	var n: I64 = 0
-	for x >= 0x80 as U64 {
-		tmp[n] = ((x & (0x7F as U64)) as U8) | (0x80 as U8)
+	for x >= 0x80u64 {
+		tmp[n] = ((x & 0x7Fu64) as U8) | 0x80u8
 		x = x >> 7u64
 		n += 1
 	}
@@ -83,13 +85,17 @@ pub fun AppendUvarint64(dst: List[U8], v: U64) {
 }
 
 /// Appends the shortest ULEB128 encoding of `v` to `dst`.
+@Inline
 pub fun AppendUvarint32(dst: List[U8], v: U32) {
-	// SAFETY: tmp[0..n] (1 <= n <= 5) is fully written before tmpSlice[0..n] is read.
-	var tmp: Array[U8, 5] = unsafe mem.Uninit[Array[U8, 5]]()
+	if v < 0x80u32 {
+		dst.Push(v as U8)
+		return
+	}
+	var tmp: Array[U8, 5] = Array.Zero()
 	var x = v
 	var n: I64 = 0
-	for x >= 0x80 as U32 {
-		tmp[n] = ((x & (0x7F as U32)) as U8) | (0x80 as U8)
+	for x >= 0x80u32 {
+		tmp[n] = ((x & 0x7Fu32) as U8) | 0x80u8
 		x = x >> 7u32
 		n += 1
 	}
@@ -100,31 +106,32 @@ pub fun AppendUvarint32(dst: List[U8], v: U32) {
 }
 
 /// Appends the ZigZag-encoded (protobuf `sint64`) varint for `v` to `dst`.
+@Inline
 pub fun AppendVarint64(dst: List[U8], v: I64) {
 	AppendUvarint64(dst, ZigZagEncode64(v))
 }
 
 /// Appends the ZigZag-encoded (protobuf `sint32`) varint for `v` to `dst`.
+@Inline
 pub fun AppendVarint32(dst: List[U8], v: I32) {
 	AppendUvarint32(dst, ZigZagEncode32(v))
 }
 
 /// Appends the SLEB128 encoding of `v` to `dst`.
 pub fun AppendSleb128(dst: List[U8], v: I64) {
-	// SAFETY: tmp[0..n] (1 <= n <= 10) is fully written before tmpSlice[0..n] is read.
-	var tmp: Array[U8, 10] = unsafe mem.Uninit[Array[U8, 10]]()
+	var tmp: Array[U8, 10] = Array.Zero()
 	var x = v
 	var n: I64 = 0
 	for {
 		let b = (x & 0x7F) as U8
 		x = x >> 7
-		let signSet = (b & (0x40 as U8)) != 0 as U8
+		let signSet = (b & 0x40u8) != 0u8
 		if (x == 0 && !signSet) || (x == -1 && signSet) {
 			tmp[n] = b
 			n += 1
 			break
 		}
-		tmp[n] = b | (0x80 as U8)
+		tmp[n] = b | 0x80u8
 		n += 1
 	}
 	let tmpSlice = tmp.AsSlice()
@@ -132,6 +139,7 @@ pub fun AppendSleb128(dst: List[U8], v: I64) {
 }
 
 @NoGC
+@Inline
 fun DecodeUvarint64List(buf: List[U8], offset: I64) -> DecodedU64 ! BytesError {
 	DecodeUvarint64Slice(buf.AsSlice(), offset)
 }
@@ -142,30 +150,32 @@ fun DecodeUvarint64Slice(buf: Slice[U8], offset: I64) -> DecodedU64 ! BytesError
 	if offset < 0 || offset >= len {
 		return .Err(BytesError.OutOfBounds("bytes: varint offset out of range"))
 	}
-	var result: U64 = 0 as U64
-	var i: I64 = 0
-	for i < 10 {
-		if offset + i >= len {
-			return .Err(BytesError.OutOfBounds("bytes: truncated varint"))
+	var result: U64 = 0u64
+	var shift: U64 = 0u64
+	var pos = offset
+	let fastEnd = if len - offset >= 9 { offset + 9 } else { len }
+	for pos < fastEnd {
+		let b = buf[pos]
+		result = result | (((b & 0x7Fu8) as U64) << shift)
+		pos += 1
+		if b < 0x80u8 {
+			return .Ok(DecodedU64{ value: result; next: pos })
 		}
-		let b = buf[offset + i]
-		if i == 9 {
-			if (b & (0x80 as U8)) != 0 as U8 || b > 0x01 as U8 {
-				return .Err(BytesError.InvalidLength("bytes: varint overflows 64 bits"))
-			}
-			result = result | (((b as U64) & (0x7F as U64)) << 63u64)
-			return .Ok(DecodedU64{ value: result; next: offset + 10 })
-		}
-		result = result | (((b as U64) & (0x7F as U64)) << ((i * 7) as U64))
-		if (b & (0x80 as U8)) == 0 as U8 {
-			return .Ok(DecodedU64{ value: result; next: offset + i + 1 })
-		}
-		i += 1
+		shift += 7u64
 	}
-	.Err(BytesError.InvalidLength("bytes: varint overflows 64 bits"))
+	if pos >= len {
+		return .Err(BytesError.OutOfBounds("bytes: truncated varint"))
+	}
+	let b9 = buf[pos]
+	if b9 > 0x01u8 {
+		return .Err(BytesError.InvalidLength("bytes: varint overflows 64 bits"))
+	}
+	result = result | ((b9 as U64) << 63u64)
+	.Ok(DecodedU64{ value: result; next: pos + 1 })
 }
 
 @NoGC
+@Inline
 fun DecodeUvarint32List(buf: List[U8], offset: I64) -> DecodedU32 ! BytesError {
 	DecodeUvarint32Slice(buf.AsSlice(), offset)
 }
@@ -176,27 +186,28 @@ fun DecodeUvarint32Slice(buf: Slice[U8], offset: I64) -> DecodedU32 ! BytesError
 	if offset < 0 || offset >= len {
 		return .Err(BytesError.OutOfBounds("bytes: varint offset out of range"))
 	}
-	var result: U32 = 0 as U32
-	var i: I64 = 0
-	for i < 5 {
-		if offset + i >= len {
-			return .Err(BytesError.OutOfBounds("bytes: truncated varint"))
+	var result: U32 = 0u32
+	var shift: U32 = 0u32
+	var pos = offset
+	let fastEnd = if len - offset >= 4 { offset + 4 } else { len }
+	for pos < fastEnd {
+		let b = buf[pos]
+		result = result | (((b & 0x7Fu8) as U32) << shift)
+		pos += 1
+		if b < 0x80u8 {
+			return .Ok(DecodedU32{ value: result; next: pos })
 		}
-		let b = buf[offset + i]
-		if i == 4 {
-			if (b & (0x80 as U8)) != 0 as U8 || b > 0x0F as U8 {
-				return .Err(BytesError.InvalidLength("bytes: varint overflows 32 bits"))
-			}
-			result = result | (((b as U32) & (0x7F as U32)) << 28u32)
-			return .Ok(DecodedU32{ value: result; next: offset + 5 })
-		}
-		result = result | (((b as U32) & (0x7F as U32)) << ((i * 7) as U32))
-		if (b & (0x80 as U8)) == 0 as U8 {
-			return .Ok(DecodedU32{ value: result; next: offset + i + 1 })
-		}
-		i += 1
+		shift += 7u32
 	}
-	.Err(BytesError.InvalidLength("bytes: varint overflows 32 bits"))
+	if pos >= len {
+		return .Err(BytesError.OutOfBounds("bytes: truncated varint"))
+	}
+	let b4 = buf[pos]
+	if b4 > 0x0Fu8 {
+		return .Err(BytesError.InvalidLength("bytes: varint overflows 32 bits"))
+	}
+	result = result | ((b4 as U32) << 28u32)
+	.Ok(DecodedU32{ value: result; next: pos + 1 })
 }
 
 @NoGC
@@ -239,18 +250,21 @@ fun DecodeSleb128Slice(buf: Slice[U8], offset: I64) -> DecodedI64 ! BytesError {
 
 /// Decodes a ULEB128 unsigned 64-bit varint from `buf` starting at `offset`.
 @NoGC
+@Inline
 pub fun ReadUvarint64(buf: List[U8], offset: I64) -> DecodedU64 ! BytesError {
 	DecodeUvarint64List(buf, offset)
 }
 
 /// Decodes a ULEB128 unsigned 32-bit varint from `buf` starting at `offset`.
 @NoGC
+@Inline
 pub fun ReadUvarint32(buf: List[U8], offset: I64) -> DecodedU32 ! BytesError {
 	DecodeUvarint32List(buf, offset)
 }
 
 /// Decodes a ZigZag signed 64-bit varint (protobuf `sint64`) from `buf` starting at `offset`.
 @NoGC
+@Inline
 pub fun ReadVarint64(buf: List[U8], offset: I64) -> DecodedI64 ! BytesError {
 	let d = try DecodeUvarint64List(buf, offset)
 	.Ok(DecodedI64{ value: ZigZagDecode64(d.value); next: d.next })
@@ -258,6 +272,7 @@ pub fun ReadVarint64(buf: List[U8], offset: I64) -> DecodedI64 ! BytesError {
 
 /// Decodes a ZigZag signed 32-bit varint (protobuf `sint32`) from `buf` starting at `offset`.
 @NoGC
+@Inline
 pub fun ReadVarint32(buf: List[U8], offset: I64) -> DecodedI32 ! BytesError {
 	let d = try DecodeUvarint32List(buf, offset)
 	.Ok(DecodedI32{ value: ZigZagDecode32(d.value); next: d.next })
@@ -265,24 +280,28 @@ pub fun ReadVarint32(buf: List[U8], offset: I64) -> DecodedI32 ! BytesError {
 
 /// Decodes a signed LEB128 `I64` from `buf` starting at `offset`.
 @NoGC
+@Inline
 pub fun ReadSleb128(buf: List[U8], offset: I64) -> DecodedI64 ! BytesError {
 	DecodeSleb128List(buf, offset)
 }
 
 /// Decodes a ULEB128 unsigned 64-bit varint from a read-only `Slice[U8]`.
 @NoGC
+@Inline
 pub fun ReadUvarint64Slice(buf: Slice[U8], offset: I64) -> DecodedU64 ! BytesError {
 	DecodeUvarint64Slice(buf, offset)
 }
 
 /// Decodes a ULEB128 unsigned 32-bit varint from a read-only `Slice[U8]`.
 @NoGC
+@Inline
 pub fun ReadUvarint32Slice(buf: Slice[U8], offset: I64) -> DecodedU32 ! BytesError {
 	DecodeUvarint32Slice(buf, offset)
 }
 
 /// Decodes a ZigZag signed 64-bit varint from a read-only `Slice[U8]`.
 @NoGC
+@Inline
 pub fun ReadVarint64Slice(buf: Slice[U8], offset: I64) -> DecodedI64 ! BytesError {
 	let d = try DecodeUvarint64Slice(buf, offset)
 	.Ok(DecodedI64{ value: ZigZagDecode64(d.value); next: d.next })
@@ -290,6 +309,7 @@ pub fun ReadVarint64Slice(buf: Slice[U8], offset: I64) -> DecodedI64 ! BytesErro
 
 /// Decodes a ZigZag signed 32-bit varint from a read-only `Slice[U8]`.
 @NoGC
+@Inline
 pub fun ReadVarint32Slice(buf: Slice[U8], offset: I64) -> DecodedI32 ! BytesError {
 	let d = try DecodeUvarint32Slice(buf, offset)
 	.Ok(DecodedI32{ value: ZigZagDecode32(d.value); next: d.next })
@@ -297,6 +317,7 @@ pub fun ReadVarint32Slice(buf: Slice[U8], offset: I64) -> DecodedI32 ! BytesErro
 
 /// Decodes a signed LEB128 `I64` from a read-only `Slice[U8]`.
 @NoGC
+@Inline
 pub fun ReadSleb128Slice(buf: Slice[U8], offset: I64) -> DecodedI64 ! BytesError {
 	DecodeSleb128Slice(buf, offset)
 }

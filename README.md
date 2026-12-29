@@ -69,14 +69,14 @@ pub fun Main() {
 
 ```toml
 [dependencies]
-"lin-community/bytes" = "None0.3.6"
+"lin-community/bytes" = "0.3.8"
 ```
 
 ```bash
 lin fetch
 ```
 
-Requires Lin `>=0.22.0`.
+Requires Lin `>=0.21.0`.
 
 ## Quick Start
 
@@ -94,12 +94,26 @@ pub fun Main() {
 }
 ```
 
-## Performance Notes
+## Performance Notes & Benchmarks
 
-- **Native 0.20 primitives**: endian reads delegate to `@NoGC` `core.bits.ReadU{16,32,64}{LE,BE}`; writes use bounded `core.bits.WriteU*` on raw pointers. `AppendU*` encodes into a stack `Array[U8, N]` and appends the whole width with one `List.AppendSlice`.
-- **Zero-copy equality & search**: `EqualBytes`, `HasPrefixBytes`, and `HasSuffixBytes` use native `Slice[U8]` value equality (`a == b` / `lin_str_eq`); `FindBytes`, `FindBytesFrom`, and `FindBytesSlice` delegate to the `std.bytes` `Slice[U8].IndexOf` fixed-pointer `mem.Equal` scan.
-- **Varint decoding**: `List[U8]` decoders delegate to the shared `Slice[U8]` decoders via `buf.AsSlice()` with no copy; encoders batch their stack scratch buffer into the destination with `AppendSlice`.
-- `AppendSlice` / `AppendList` / `AppendRange` / `AppendString` use `Reserve` / `AppendSlice` / `AppendAll` bulk operations.
+- **Zero-`unsafe` `@NoGC @Inline` endian & varint cores**: `src/endian.lin` and `src/varint.lin` contain `0 unsafe` blocks, eliminating per-call GC `fixed` pinning overhead while keeping single-bounds-checked tight loops and `AppendSlice` batching.
+- **64-byte (`4 x U8x16`) NEON/SIMD kernels**: `EqualBytes`, `FindByte` / `IndexByte`, `FindBytesSlice`, `AsciiLower` / `AsciiUpper` / `AsciiLowerBytes`, and `AsciiEqualFold` / `AsciiEqualFoldBytes` process 64 bytes per iteration with a single vector mask check per 64-byte block (with `// SAFETY:` annotations on every `unsafe` block).
+
+Measured with `lin bench --opt speed --samples 5 --time 300ms .` on `Lin 0.22.0-rc.1` (`aarch64-macos`, Apple Silicon), comparing `0.3.7` vs `0.3.8`:
+
+| Benchmark | `0.3.7` Median | `0.3.8` Median | Speedup |
+| --- | ---: | ---: | ---: |
+| `BenchEqualBytes64KB` | `3.1 us` (`19.79 GB/s`) | **`1.2 us`** (`49.57 GB/s`) | **2.58x** |
+| `BenchAsciiLowerNoop1KB` | `122.5 ns` (`7.78 GB/s`) | **`57.4 ns`** (`16.60 GB/s`) | **2.13x** |
+| `BenchEqualBytes1KB` | `53.8 ns` (`17.73 GB/s`) | **`25.4 ns`** (`37.53 GB/s`) | **2.12x** |
+| `BenchAsciiEqualFold1KB` | `101.3 ns` (`9.41 GB/s`) | **`56.0 ns`** (`17.03 GB/s`) | **1.81x** |
+| `BenchFindByte64KB` | `2.7 us` (`22.74 GB/s`) | **`1.5 us`** (`41.79 GB/s`) | **1.80x** |
+| `BenchEndianReadWrite1KB` | `2.9 us` (`342.3 MB/s`) | **`1.7 us`** (`562.9 MB/s`) | **1.71x** |
+| `BenchAsciiEqualFold` | `29.2 ns` (`1.34 GB/s`) | **`21.2 ns`** (`1.85 GB/s`) | **1.38x** |
+| `BenchAsciiLower1KB` | `455.0 ns` (`2.10 GB/s`) | **`397.9 ns`** (`2.40 GB/s`) | **1.14x** |
+| `BenchFindBytes64KB` | `5.4 us` (`11.22 GB/s`) | **`4.9 us`** (`12.53 GB/s`) | **1.10x** |
+| `BenchVarintEncodeDecode256` | `11.9 us` | **`11.2 us`** | **1.06x** |
+| `BenchAsciiLowerBytes1KB` | `278.0 ns` (`3.43 GB/s`) | **`265.1 ns`** (`3.60 GB/s`) | **1.05x** |
 
 ## Testing & Benchmarks
 

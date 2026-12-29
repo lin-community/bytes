@@ -41,7 +41,7 @@
 lin add lin-community/bytes
 ```
 
-需要 Lin `>=0.22.0`。
+需要 Lin `>=0.21.0`。
 
 ## 快速上手
 
@@ -61,9 +61,24 @@ pub fun Main() {
 
 ## 性能与安全说明
 
-- 大小端读取委托 `@NoGC` `core.bits.ReadU{16,32,64}{LE,BE}`；写入在 `CheckWriteBounds` 校验后使用 `fixed(buf)` + `core.bits.WriteU*` 零边界开销原语（逐处附 `// SAFETY:` 契约注释）。
-- 相等与查找直接使用 `Slice[U8]` 值比较与 `std.bytes` `mem.Equal` 扫描。
-- 变长解码在 `List[U8]` 上零拷贝委托 `buf.AsSlice()`；编码器通过栈 `Array[U8, N]` 一次性 `AppendSlice` 批量写入。
+- **零 `unsafe` 大小端与 Varint 核**：`src/endian.lin` 与 `src/varint.lin` 全面实现 **`0 unsafe`** `@NoGC @Inline` 安全路径，消除逐次 `fixed` 钉扎开销并保留栈 `Array` + `AppendSlice` 批量写入。
+- **64 字节（`4 x U8x16`）SIMD 核**：`EqualBytes`、`FindByte` / `IndexByte`、`FindBytesSlice`、`AsciiLower` / `AsciiUpper` / `AsciiLowerBytes`、`AsciiEqualFold` / `AsciiEqualFoldBytes` 每迭代处理 64 字节并仅执行 1 次向量掩码提取（所有 `unsafe` 均附 `// SAFETY:` 契约注释）。
+
+在 `Lin 0.22.0-rc.1`（`aarch64-macos`，Apple Silicon）下执行 `lin bench --opt speed --samples 5 --time 300ms .` 实测（`0.3.7` vs `0.3.8`）：
+
+| 基准测试 | `0.3.7` 中位数 | `0.3.8` 中位数 | 提速 |
+| --- | ---: | ---: | ---: |
+| `BenchEqualBytes64KB` | `3.1 us`（`19.79 GB/s`） | **`1.2 us`**（`49.57 GB/s`） | **2.58x** |
+| `BenchAsciiLowerNoop1KB` | `122.5 ns`（`7.78 GB/s`） | **`57.4 ns`**（`16.60 GB/s`） | **2.13x** |
+| `BenchEqualBytes1KB` | `53.8 ns`（`17.73 GB/s`） | **`25.4 ns`**（`37.53 GB/s`） | **2.12x** |
+| `BenchAsciiEqualFold1KB` | `101.3 ns`（`9.41 GB/s`） | **`56.0 ns`**（`17.03 GB/s`） | **1.81x** |
+| `BenchFindByte64KB` | `2.7 us`（`22.74 GB/s`） | **`1.5 us`**（`41.79 GB/s`） | **1.80x** |
+| `BenchEndianReadWrite1KB` | `2.9 us`（`342.3 MB/s`） | **`1.7 us`**（`562.9 MB/s`） | **1.71x** |
+| `BenchAsciiEqualFold` | `29.2 ns`（`1.34 GB/s`） | **`21.2 ns`**（`1.85 GB/s`） | **1.38x** |
+| `BenchAsciiLower1KB` | `455.0 ns`（`2.10 GB/s`） | **`397.9 ns`**（`2.40 GB/s`） | **1.14x** |
+| `BenchFindBytes64KB` | `5.4 us`（`11.22 GB/s`） | **`4.9 us`**（`12.53 GB/s`） | **1.10x** |
+| `BenchVarintEncodeDecode256` | `11.9 us` | **`11.2 us`** | **1.06x** |
+| `BenchAsciiLowerBytes1KB` | `278.0 ns`（`3.43 GB/s`） | **`265.1 ns`**（`3.60 GB/s`） | **1.05x** |
 
 ## 测试与基准
 

@@ -1170,3 +1170,78 @@ fun TestConcurrentReadOnlyOperationsRace(t: ^testing.Test) {
 		i += 1
 	}
 }
+
+@Test
+fun TestSimd64ByteBoundariesAsciiUpperAndEqualFoldBytes(t: ^testing.Test) {
+	// Exhaustive 0..=255 byte check for SIMD AsciiUpper.
+	let allBytes: List[U8] = List[U8].WithCapacity(256)
+	var b: I64 = 0
+	for b < 256 {
+		allBytes.Push(b as U8)
+		b += 1
+	}
+	let upperStr = AsciiUpper(String.FromBytes(allBytes))
+	t.Equal(upperStr.Len(), 256)
+	let ub = upperStr.Bytes()
+	b = 0
+	for b < 256 {
+		let expected = if b >= b'a' as I64 && b <= b'z' as I64 {
+			(b - 32) as U8
+		} else {
+			b as U8
+		}
+		t.Equal(ub[b], expected)
+		b += 1
+	}
+
+	// Verify 64-byte SIMD boundaries (0..=130) for AsciiUpper, AsciiEqualFoldBytes, EqualBytes, FindByte, FindBytesSlice.
+	let lens: List[I64] = [0, 1, 15, 16, 31, 32, 47, 48, 63, 64, 65, 95, 96, 127, 128, 129]
+	for n in lens {
+		let a: List[U8] = List[U8].WithCapacity(n)
+		let c: List[U8] = List[U8].WithCapacity(n)
+		var i: I64 = 0
+		for i < n {
+			a.Push(b'A')
+			c.Push(b'a')
+			i += 1
+		}
+		t.Assert(AsciiEqualFoldBytes(a, c))
+		let sUpper = String.FromBytes(a)
+		t.Equal(AsciiUpper(sUpper), sUpper)
+		let sLower = String.FromBytes(c)
+		t.Equal(AsciiUpper(sLower), sUpper)
+		if n > 0 {
+			// Single-byte mismatch / match at start, 16, 32, 48, 63, 64, and end.
+			let probes: List[I64] = [0, 15, 16, 31, 32, 47, 48, 63, 64, n - 1]
+			for pos in probes {
+				if pos < n {
+					a[pos] = b'z'
+					t.Assert(!AsciiEqualFoldBytes(a, c))
+					t.Equal(FindByte(a, b'z'), pos)
+					let u = AsciiUpper(String.FromBytes(a))
+					t.Equal(u.ByteAt(pos), b'Z')
+					c[pos] = b'Z'
+					t.Assert(AsciiEqualFoldBytes(a, c))
+					t.Assert(!EqualBytes(a, c))
+					a[pos] = b'A'
+					c[pos] = b'a'
+				}
+			}
+		}
+		if n >= 4 {
+			let needle = FromStringBytes("XYZW")
+			let starts: List[I64] = [0, 15, 16, 32, 48, 60, 63, 64, n - 4]
+			for st in starts {
+				if st + 4 <= n {
+					_ = CopyInto(a, st, needle)
+					t.Equal(FindBytesSlice(a.AsSlice(), needle.AsSlice()), st)
+					var k: I64 = 0
+					for k < 4 {
+						a[st + k] = b'A'
+						k += 1
+					}
+				}
+			}
+		}
+	}
+}
