@@ -1,5 +1,7 @@
 # bytes
 
+English | [简体中文](README.zh-CN.md)
+
 Pure-Lin (`[pure]`), zero-dependency binary encoding, hexadecimal, byte-slice, and ASCII utilities shared across Lin community packages.
 
 ## Features
@@ -67,14 +69,14 @@ pub fun Main() {
 
 ```toml
 [dependencies]
-"lin-community/bytes" = "0.3.2"
+"lin-community/bytes" = "None0.3.6"
 ```
 
 ```bash
 lin fetch
 ```
 
-Requires Lin `>=0.20.0`.
+Requires Lin `>=0.22.0`.
 
 ## Quick Start
 

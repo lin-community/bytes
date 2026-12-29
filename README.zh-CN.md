@@ -1,5 +1,7 @@
 # bytes
 
+[English](README.md) | 简体中文
+
 纯 Lin（`[pure]`）、零依赖的二进制编解码、十六进制、字节切片、ASCII、UTF-8 与 ZigZag 工具库，为 Lin 社区包提供统一底层原语。
 
 ## 特性
@@ -39,7 +41,7 @@
 lin add lin-community/bytes
 ```
 
-需要 Lin `>=0.21.0`。
+需要 Lin `>=0.22.0`。
 
 ## 快速上手
 
