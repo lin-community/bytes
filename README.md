@@ -69,14 +69,14 @@ pub fun Main() {
 
 ```toml
 [dependencies]
-"lin-community/bytes" = "0.3.8"
+"lin-community/bytes" = "0.3.11"
 ```
 
 ```bash
 lin fetch
 ```
 
-Requires Lin `>=0.21.0`.
+Requires Lin `>=0.22.0`.
 
 ## Quick Start
 
@@ -119,9 +119,13 @@ Measured with `lin bench --opt speed --samples 5 --time 300ms .` on `Lin 0.22.0-
 
 ```bash
 lin fmt --check .
-lin check --deny-warnings .
-lin test --no-cache .
-lin bench . --samples 5 --time 200ms
+lin check --deny-warnings --include-tests .
+lin check --bare --deny-warnings .
+lin test --no-cache -v .
+lin test --no-cache --opt speed -v .
+lin test --no-cache --race -v .
+lin test --no-cache --ubsan -v .
+lin bench --opt speed --samples 5 --time 200ms .
 ```
 
 ## License

@@ -1,0 +1,183 @@
+@file:When(BuildTarget.IS_TEST)
+
+import std.testing
+
+@Test
+fun TestHexMalformedAndChunkBoundaries(t: ^testing.Test) {
+	// Odd-length hex strings must fail with InvalidLength.
+	let oddInputs: List[String] = ["0", "abc", "01234", "deadbee"]
+	for s in oddInputs {
+		match HexDecode(s) {
+			.Ok(_) => t.Assert(false, "odd hex must fail")
+			.Err(e) => t.Equal(e.kind, .InvalidLength)
+		}
+	}
+
+	// Non-hex characters (ASCII control, symbols, g/G, high bytes) must fail with InvalidHex.
+	let badInputs: List[String] = ["0g", "g0", "ZZ", "00 1", "0\n", "/0", ":0", "@0", "`0", "\00"]
+	for s in badInputs {
+		match HexDecode(s) {
+			.Ok(_) => t.Assert(false, "invalid hex must fail")
+			.Err(e) => t.Equal(e.kind, .InvalidHex)
+		}
+	}
+
+	// HexDecodeInto on invalid input must fail cleanly with InvalidHex.
+	let dst: List[U8] = [0xAAu8, 0xBBu8]
+	match HexDecodeInto("0102gg", dst) {
+		.Ok(_) => t.Assert(false)
+		.Err(e) => t.Equal(e.kind, .InvalidHex)
+	}
+
+	// Stack vs chunked (>4096 hex chars = >2048 input bytes) roundtrip boundaries.
+	let lens: List[I64] = [0, 1, 15, 16, 63, 64, 2047, 2048, 2049, 4096, 4097]
+	for n in lens {
+		let raw: List[U8] = List[U8].WithCapacity(n)
+		var i: I64 = 0
+		for i < n {
+			raw.Push((i * 73 + 19 & 0xFF) as U8)
+			i += 1
+		}
+		let lo = HexEncodeSlice(raw.AsSlice())
+		let hi = HexEncodeUpperSlice(raw.AsSlice())
+		t.Equal(lo.Len(), n * 2)
+		t.Equal(hi.Len(), n * 2)
+		t.Assert(AsciiEqualFold(lo, hi))
+		match HexDecode(lo) {
+			.Ok(dec) => t.Assert(EqualBytes(dec, raw))
+			.Err(_) => t.Assert(false, "roundtrip hex decode failed")
+		}
+		match HexDecode(hi) {
+			.Ok(dec) => t.Assert(EqualBytes(dec, raw))
+			.Err(_) => t.Assert(false, "roundtrip upper hex decode failed")
+		}
+	}
+}
+
+@Test
+fun TestUtf8SecurityAndRangeBoundaries(t: ^testing.Test) {
+	// Overlong encodings, UTF-16 surrogates, > U+10FFFF, stray continuations, truncations.
+	let badSeqs: List[List[U8]] = [
+		[0x80u8], [0xBFu8], [0xC0u8, 0xAFu8], [0xC1u8, 0xBFu8], [0xE0u8, 0x80u8, 0xAFu8],
+		[0xE0u8, 0x9Fu8, 0xBFu8], [0xEDu8, 0xA0u8, 0x80u8], [0xEDu8, 0xBFu8, 0xBFu8],
+		[0xF0u8, 0x80u8, 0x80u8, 0xAFu8], [0xF4u8, 0x90u8, 0x80u8, 0x80u8],
+		[0xF5u8, 0x80u8, 0x80u8, 0x80u8], [0xC2u8], [0xE2u8, 0x82u8], [0xF0u8, 0x9Fu8, 0x98u8],
+		[0xFEu8], [0xFFu8],
+	]
+	for seq in badSeqs {
+		t.Assert(!IsValidUtf8(seq))
+	}
+
+	// Out-of-bounds and inverted ranges must return false without panicking.
+	let valid: List[U8] = [0x61u8, 0xE4u8, 0xB8u8, 0xADu8, 0x62u8]
+	t.Assert(IsValidUtf8Range(valid, 0, 5))
+	t.Assert(IsValidUtf8Range(valid, 1, 4))
+	t.Assert(!IsValidUtf8Range(valid, 1, 3))
+	t.Assert(!IsValidUtf8Range(valid, -1, 5))
+	t.Assert(!IsValidUtf8Range(valid, 4, 2))
+	t.Assert(!IsValidUtf8Range(valid, 0, 6))
+}
+
+@Test
+fun TestVarintAndEndianNegativeBoundaries(t: ^testing.Test) {
+	// Truncated continuation sequences (1..10 continuation bytes with MSB=1).
+	var k: I64 = 1
+	for k <= 10 {
+		let trunc: List[U8] = []
+		var i: I64 = 0
+		for i < k {
+			trunc.Push(0x80u8)
+			i += 1
+		}
+		match ReadUvarint64Slice(trunc.AsSlice(), 0) {
+			.Ok(_) => t.Assert(false, "truncated uvarint64 must fail")
+			.Err(e) => {
+				if k < 10 {
+					t.Equal(e.kind, .OutOfBounds)
+				} else {
+					t.Equal(e.kind, .InvalidLength)
+				}
+			}
+		}
+		match ReadSleb128Slice(trunc.AsSlice(), 0) {
+			.Ok(_) => t.Assert(false, "truncated sleb128 must fail")
+			.Err(_) => {}
+		}
+		k += 1
+	}
+
+	// 10th-byte overflow for U64 (> 0x01) and 5th-byte overflow for U32 (> 0x0F).
+	let ov64: List[U8] = [
+		0x80u8, 0x80u8, 0x80u8, 0x80u8, 0x80u8, 0x80u8, 0x80u8, 0x80u8, 0x80u8, 0x02u8,
+	]
+	match ReadUvarint64Slice(ov64.AsSlice(), 0) {
+		.Ok(_) => t.Assert(false, "uvarint64 overflow must fail")
+		.Err(e) => t.Equal(e.kind, .InvalidLength)
+	}
+	let ov32: List[U8] = [0x80u8, 0x80u8, 0x80u8, 0x80u8, 0x10u8]
+	match ReadUvarint32Slice(ov32.AsSlice(), 0) {
+		.Ok(_) => t.Assert(false, "uvarint32 overflow must fail")
+		.Err(e) => t.Equal(e.kind, .InvalidLength)
+	}
+	// Invalid 10th byte for SLEB128 (neither 0x00 nor 0x7F).
+	let badSleb: List[U8] = [
+		0x80u8, 0x80u8, 0x80u8, 0x80u8, 0x80u8, 0x80u8, 0x80u8, 0x80u8, 0x80u8, 0x01u8,
+	]
+	match ReadSleb128Slice(badSleb.AsSlice(), 0) {
+		.Ok(_) => t.Assert(false, "sleb128 invalid 10th byte must fail")
+		.Err(e) => t.Equal(e.kind, .InvalidLength)
+	}
+
+	// Out-of-bounds endian reads/writes and AppendRange.
+	let small: List[U8] = [1u8, 2u8, 3u8]
+	match ReadU32Be(small, 0) {
+		.Ok(_) => t.Assert(false)
+		.Err(e) => t.Equal(e.kind, .OutOfBounds)
+	}
+	match ReadU64Le(small, -1) {
+		.Ok(_) => t.Assert(false)
+		.Err(e) => t.Equal(e.kind, .OutOfBounds)
+	}
+	match WriteU32Be(small, 1, 0u32) {
+		.Ok(_) => t.Assert(false)
+		.Err(e) => t.Equal(e.kind, .OutOfBounds)
+	}
+	let out: List[U8] = []
+	match AppendRange(out, small, 2, 1) {
+		.Ok(_) => t.Assert(false)
+		.Err(e) => t.Equal(e.kind, .OutOfBounds)
+	}
+	match AppendRange(out, small, 0, 4) {
+		.Ok(_) => t.Assert(false)
+		.Err(e) => t.Equal(e.kind, .OutOfBounds)
+	}
+}
+
+@Test
+fun TestSimdTailAndSliceParity(t: ^testing.Test) {
+	// Exercise 0..129 byte lengths across SIMD kernels + Slice search.
+	let sizes: List[I64] = [0, 1, 7, 15, 16, 17, 31, 32, 33, 63, 64, 65, 127, 128, 129]
+	for sz in sizes {
+		let a: List[U8] = List[U8].WithCapacity(sz)
+		let b: List[U8] = List[U8].WithCapacity(sz)
+		var i: I64 = 0
+		for i < sz {
+			let ch = (65 + i % 26) as U8
+			a.Push(ch)
+			b.Push(ch + 32u8)
+			i += 1
+		}
+		t.Assert(AsciiEqualFoldBytes(a, b))
+		t.Assert(EqualBytes(AsciiLowerBytes(a), b))
+		if sz > 0 {
+			let target = a[sz - 1]
+			let idx = FindByte(a, target)
+			t.Assert(idx >= 0 && idx < sz && a[idx] == target)
+			let needle: List[U8] = [a[sz - 1]]
+			let sIdx = FindBytesSlice(a.AsSlice(), needle.AsSlice())
+			t.Assert(sIdx >= 0 && sIdx < sz && a[sIdx] == target)
+		} else {
+			t.Equal(FindByte(a, 65u8), -1)
+		}
+	}
+}

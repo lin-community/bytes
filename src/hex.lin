@@ -37,10 +37,10 @@ fun DecodeHexNibble(b: U8) -> I64 {
 	if v >= 16u8 { -1 } else { v as I64 }
 }
 
-// SAFETY: Caller guarantees `src[0..n]` is readable, `dst[0..n*2]` is writable and non-overlapping,
-// `hp[0..16]` is readable, and all pointers remain pinned/valid for the duration of this call.
 @Inline(false)
 @NoGC
+// SAFETY: Caller guarantees `src[0..n]` is readable, `dst[0..n*2]` is writable and non-overlapping,
+// `hp[0..16]` is readable, and all pointers remain pinned/valid for the duration of this call.
 @Unsafe
 fun HexEncodeRange(src: *U8, n: I64, dst: *U8, hp: *U8) {
 	var i: I64 = 0

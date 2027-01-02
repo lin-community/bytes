@@ -51,7 +51,8 @@ jobs:
         run: lin fmt --check .
 
       - name: Static check
-        run: lin check --deny-warnings .
+        run: |
+          lin check --deny-warnings --include-tests .
           lin check --bare --deny-warnings .
 
       - name: Run tests
@@ -59,3 +60,11 @@ jobs:
 
       - name: Run tests (opt speed)
         run: lin test --no-cache --opt speed -v .
+
+      - name: Race tests (Linux)
+        if: runner.os == 'Linux'
+        run: lin test --no-cache --race -v .
+
+      - name: UBSan tests (Linux)
+        if: runner.os == 'Linux'
+        run: lin test --no-cache --ubsan -v .

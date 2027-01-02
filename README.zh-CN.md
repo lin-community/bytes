@@ -41,7 +41,7 @@
 lin add lin-community/bytes
 ```
 
-需要 Lin `>=0.21.0`。
+需要 Lin `>=0.22.0`。
 
 ## 快速上手
 
@@ -84,10 +84,13 @@ pub fun Main() {
 
 ```bash
 lin fmt --check .
-lin check --deny-warnings .
-lin check --bare .
+lin check --deny-warnings --include-tests .
+lin check --bare --deny-warnings .
 lin test --no-cache -v .
-lin bench . --samples 5 --time 200ms
+lin test --no-cache --opt speed -v .
+lin test --no-cache --race -v .
+lin test --no-cache --ubsan -v .
+lin bench --opt speed --samples 5 --time 200ms .
 ```
 
 ## 许可证
