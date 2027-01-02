@@ -70,18 +70,24 @@ pub fun AppendUvarint64(dst: List[U8], v: U64) {
 		dst.Push(v as U8)
 		return
 	}
-	var tmp: Array[U8, 10] = Array.Zero()
-	var x = v
-	var n: I64 = 0
-	for x >= 0x80u64 {
-		tmp[n] = ((x & 0x7Fu64) as U8) | 0x80u8
-		x = x >> 7u64
-		n += 1
+	let startLen = dst.Len()
+	dst.Reserve(MAX_VARINT_LEN64)
+	fixed (dst) {
+		// SAFETY: `dst` is pinned via `fixed`; `Reserve(10)` guarantees `[startLen..startLen+10)` is writable,
+		// and a U64 ULEB128 encoding writes at most 10 bytes before `SetLen(startLen + n)`.
+		unsafe {
+			let op = dst.AsPtr() + startLen
+			var x = v
+			var n: I64 = 0
+			for x >= 0x80u64 {
+				op[n] = ((x & 0x7Fu64) as U8) | 0x80u8
+				x = x >> 7u64
+				n += 1
+			}
+			op[n] = x as U8
+			dst.SetLen(startLen + n + 1)
+		}
 	}
-	tmp[n] = x as U8
-	n += 1
-	let tmpSlice = tmp.AsSlice()
-	dst.AppendSlice(tmpSlice[0..n])
 }
 
 /// Appends the shortest ULEB128 encoding of `v` to `dst`.
@@ -91,18 +97,24 @@ pub fun AppendUvarint32(dst: List[U8], v: U32) {
 		dst.Push(v as U8)
 		return
 	}
-	var tmp: Array[U8, 5] = Array.Zero()
-	var x = v
-	var n: I64 = 0
-	for x >= 0x80u32 {
-		tmp[n] = ((x & 0x7Fu32) as U8) | 0x80u8
-		x = x >> 7u32
-		n += 1
+	let startLen = dst.Len()
+	dst.Reserve(MAX_VARINT_LEN32)
+	fixed (dst) {
+		// SAFETY: `dst` is pinned via `fixed`; `Reserve(5)` guarantees `[startLen..startLen+5)` is writable,
+		// and a U32 ULEB128 encoding writes at most 5 bytes before `SetLen(startLen + n)`.
+		unsafe {
+			let op = dst.AsPtr() + startLen
+			var x = v
+			var n: I64 = 0
+			for x >= 0x80u32 {
+				op[n] = ((x & 0x7Fu32) as U8) | 0x80u8
+				x = x >> 7u32
+				n += 1
+			}
+			op[n] = x as U8
+			dst.SetLen(startLen + n + 1)
+		}
 	}
-	tmp[n] = x as U8
-	n += 1
-	let tmpSlice = tmp.AsSlice()
-	dst.AppendSlice(tmpSlice[0..n])
 }
 
 /// Appends the ZigZag-encoded (protobuf `sint64`) varint for `v` to `dst`.
@@ -119,23 +131,29 @@ pub fun AppendVarint32(dst: List[U8], v: I32) {
 
 /// Appends the SLEB128 encoding of `v` to `dst`.
 pub fun AppendSleb128(dst: List[U8], v: I64) {
-	var tmp: Array[U8, 10] = Array.Zero()
-	var x = v
-	var n: I64 = 0
-	for {
-		let b = (x & 0x7F) as U8
-		x = x >> 7
-		let signSet = (b & 0x40u8) != 0u8
-		if (x == 0 && !signSet) || (x == -1 && signSet) {
-			tmp[n] = b
-			n += 1
-			break
+	let startLen = dst.Len()
+	dst.Reserve(MAX_VARINT_LEN64)
+	fixed (dst) {
+		// SAFETY: `dst` is pinned via `fixed`; `Reserve(10)` guarantees `[startLen..startLen+10)` is writable,
+		// and an I64 SLEB128 encoding writes at most 10 bytes before `SetLen(startLen + n)`.
+		unsafe {
+			let op = dst.AsPtr() + startLen
+			var x = v
+			var n: I64 = 0
+			for {
+				let b = (x & 0x7F) as U8
+				x = x >> 7
+				let signSet = (b & 0x40u8) != 0u8
+				if (x == 0 && !signSet) || (x == -1 && signSet) {
+					op[n] = b
+					dst.SetLen(startLen + n + 1)
+					break
+				}
+				op[n] = b | 0x80u8
+				n += 1
+			}
 		}
-		tmp[n] = b | 0x80u8
-		n += 1
 	}
-	let tmpSlice = tmp.AsSlice()
-	dst.AppendSlice(tmpSlice[0..n])
 }
 
 @NoGC
@@ -150,28 +168,39 @@ fun DecodeUvarint64Slice(buf: Slice[U8], offset: I64) -> DecodedU64 ! BytesError
 	if offset < 0 || offset >= len {
 		return .Err(BytesError.OutOfBounds("bytes: varint offset out of range"))
 	}
-	var result: U64 = 0u64
-	var shift: U64 = 0u64
-	var pos = offset
-	let fastEnd = if len - offset >= 9 { offset + 9 } else { len }
-	for pos < fastEnd {
-		let b = buf[pos]
-		result = result | (((b & 0x7Fu8) as U64) << shift)
-		pos += 1
-		if b < 0x80u8 {
-			return .Ok(DecodedU64{ value: result; next: pos })
+	let rem = len - offset
+	fixed (buf) {
+		// SAFETY: `buf` is pinned via `fixed`; `offset >= 0 && offset < len`; all accesses stay within `0..rem`.
+		unsafe {
+			let p = buf.AsPtr() + offset
+			let b0 = p[0]
+			if b0 < 0x80u8 {
+				return .Ok(DecodedU64{ value: b0 as U64; next: offset + 1 })
+			}
+			var result = (b0 & 0x7Fu8) as U64
+			var shift: U64 = 7u64
+			var pos: I64 = 1
+			let fastEnd = if rem >= 9 { 9 } else { rem }
+			for pos < fastEnd {
+				let b = p[pos]
+				result = result | (((b & 0x7Fu8) as U64) << shift)
+				pos += 1
+				if b < 0x80u8 {
+					return .Ok(DecodedU64{ value: result; next: offset + pos })
+				}
+				shift += 7u64
+			}
+			if pos >= rem {
+				return .Err(BytesError.OutOfBounds("bytes: truncated varint"))
+			}
+			let b9 = p[9]
+			if b9 > 0x01u8 {
+				return .Err(BytesError.InvalidLength("bytes: varint overflows 64 bits"))
+			}
+			result = result | ((b9 as U64) << 63u64)
+			return .Ok(DecodedU64{ value: result; next: offset + 10 })
 		}
-		shift += 7u64
 	}
-	if pos >= len {
-		return .Err(BytesError.OutOfBounds("bytes: truncated varint"))
-	}
-	let b9 = buf[pos]
-	if b9 > 0x01u8 {
-		return .Err(BytesError.InvalidLength("bytes: varint overflows 64 bits"))
-	}
-	result = result | ((b9 as U64) << 63u64)
-	.Ok(DecodedU64{ value: result; next: pos + 1 })
 }
 
 @NoGC
@@ -186,28 +215,39 @@ fun DecodeUvarint32Slice(buf: Slice[U8], offset: I64) -> DecodedU32 ! BytesError
 	if offset < 0 || offset >= len {
 		return .Err(BytesError.OutOfBounds("bytes: varint offset out of range"))
 	}
-	var result: U32 = 0u32
-	var shift: U32 = 0u32
-	var pos = offset
-	let fastEnd = if len - offset >= 4 { offset + 4 } else { len }
-	for pos < fastEnd {
-		let b = buf[pos]
-		result = result | (((b & 0x7Fu8) as U32) << shift)
-		pos += 1
-		if b < 0x80u8 {
-			return .Ok(DecodedU32{ value: result; next: pos })
+	let rem = len - offset
+	fixed (buf) {
+		// SAFETY: `buf` is pinned via `fixed`; `offset >= 0 && offset < len`; all accesses stay within `0..rem`.
+		unsafe {
+			let p = buf.AsPtr() + offset
+			let b0 = p[0]
+			if b0 < 0x80u8 {
+				return .Ok(DecodedU32{ value: b0 as U32; next: offset + 1 })
+			}
+			var result = (b0 & 0x7Fu8) as U32
+			var shift: U32 = 7u32
+			var pos: I64 = 1
+			let fastEnd = if rem >= 4 { 4 } else { rem }
+			for pos < fastEnd {
+				let b = p[pos]
+				result = result | (((b & 0x7Fu8) as U32) << shift)
+				pos += 1
+				if b < 0x80u8 {
+					return .Ok(DecodedU32{ value: result; next: offset + pos })
+				}
+				shift += 7u32
+			}
+			if pos >= rem {
+				return .Err(BytesError.OutOfBounds("bytes: truncated varint"))
+			}
+			let b4 = p[4]
+			if b4 > 0x0Fu8 {
+				return .Err(BytesError.InvalidLength("bytes: varint overflows 32 bits"))
+			}
+			result = result | ((b4 as U32) << 28u32)
+			return .Ok(DecodedU32{ value: result; next: offset + 5 })
 		}
-		shift += 7u32
 	}
-	if pos >= len {
-		return .Err(BytesError.OutOfBounds("bytes: truncated varint"))
-	}
-	let b4 = buf[pos]
-	if b4 > 0x0Fu8 {
-		return .Err(BytesError.InvalidLength("bytes: varint overflows 32 bits"))
-	}
-	result = result | ((b4 as U32) << 28u32)
-	.Ok(DecodedU32{ value: result; next: pos + 1 })
 }
 
 @NoGC

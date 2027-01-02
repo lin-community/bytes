@@ -2,6 +2,8 @@
 
 @file:When(BuildTarget.HAS_GC)
 
+import core.mem
+
 const HEX_LOWER_ALPHABET: String = "0123456789abcdef"
 const HEX_UPPER_ALPHABET: String = "0123456789ABCDEF"
 
@@ -35,32 +37,57 @@ fun DecodeHexNibble(b: U8) -> I64 {
 	if v >= 16u8 { -1 } else { v as I64 }
 }
 
+// SAFETY: Caller guarantees `src[0..n]` is readable, `dst[0..n*2]` is writable and non-overlapping,
+// `hp[0..16]` is readable, and all pointers remain pinned/valid for the duration of this call.
+@Inline(false)
+@NoGC
+@Unsafe
+fun HexEncodeRange(src: *U8, n: I64, dst: *U8, hp: *U8) {
+	var i: I64 = 0
+	var j: I64 = 0
+	for i < n {
+		let b = src[i] as I64
+		dst[j] = hp[(b >> 4) & 0x0F]
+		dst[j + 1] = hp[b & 0x0F]
+		i += 1
+		j += 2
+	}
+}
+
 fun HexEncodeCore(data: Slice[U8], alphabet: String) -> String {
 	let n = data.Len()
 	if n == 0 {
 		return ""
 	}
 	let outLen = n * 2
-	let out: List[U8] = List[U8].WithCapacity(outLen)
-	fixed (data, out, alphabet) {
-		// SAFETY: data, out, and alphabet are pinned; out has capacity n * 2 and [0, n * 2) is written before SetLen.
-		unsafe {
-			let dp = data.AsPtr()
-			let op = out.AsPtr()
-			let hp = alphabet.AsPtr()
-			var i: I64 = 0
-			var j: I64 = 0
-			for i < n {
-				let b = dp[i] as I64
-				op[j] = hp[(b >> 4) & 0x0F]
-				op[j + 1] = hp[b & 0x0F]
-				i += 1
-				j += 2
+	if outLen <= 4096 {
+		// SAFETY: POD stack array; `HexEncodeRange` initializes all `outLen` bytes `[0..outLen)` before read.
+		let stackBuf: Array[U8, 4096] = unsafe mem.Uninit[Array[U8, 4096]]()
+		fixed (data, alphabet) {
+			// SAFETY: `data` (`n` bytes) and `alphabet` (16 bytes) are pinned; `outLen == n*2 <= 4096` fits `stackBuf`.
+			unsafe {
+				HexEncodeRange(data.AsPtr(), n, stackBuf.AsPtr(), alphabet.AsPtr())
 			}
-			out.SetLen(outLen)
 		}
+		return String.FromBytes(stackBuf.AsSlice()[0..outLen])
 	}
-	String.FromBytes(out)
+	let sb = StringBuilder.WithCapacity(outLen)
+	// SAFETY: POD stack chunk; each iteration writes `[0..take*2)` before `AppendSlice` reads it.
+	let chunk: Array[U8, 4096] = unsafe mem.Uninit[Array[U8, 4096]]()
+	var off: I64 = 0
+	for off < n {
+		let rem = n - off
+		let take = if rem > 2048 { 2048 } else { rem }
+		fixed (data, alphabet) {
+			// SAFETY: `data` and `alphabet` are pinned; `off + take <= n` and `take*2 <= 4096` fit `chunk`.
+			unsafe {
+				HexEncodeRange(data.AsPtr() + off, take, chunk.AsPtr(), alphabet.AsPtr())
+			}
+		}
+		sb.AppendSlice(chunk.AsSlice()[0..take * 2])
+		off += take
+	}
+	sb.Build()
 }
 
 /// Encodes `data` into a lowercase hexadecimal string.
